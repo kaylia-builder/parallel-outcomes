@@ -1,0 +1,16 @@
+{
+  "appId": "com.kayliabuilder.paralleloutcomes",
+  "appName": "平行",
+  "webDir": "dist",
+  "backgroundColor": "#f7f9f8",
+  "ios": {
+    "contentInset": "never",
+    "preferredContentMode": "mobile",
+    "backgroundColor": "#f7f9f8",
+    "allowsLinkPreview": false
+  },
+  "plugins": {
+    "Keyboard": { "resize": "native", "style": "LIGHT" },
+    "StatusBar": { "style": "LIGHT" }
+  }
+}

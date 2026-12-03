@@ -1,0 +1,39 @@
+name: iOS simulator build
+
+on:
+  push:
+    branches: [codex/ios-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run ios:sync
+      - run: npm run check
+      - name: Build unsigned iPhone simulator application
+        run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath ios/DerivedData CODE_SIGNING_ALLOWED=NO build
+      - name: Package simulator app
+        run: >-
+          ditto -c -k --sequesterRsrc --keepParent
+          ios/DerivedData/Build/Products/Debug-iphonesimulator/App.app
+          Parallel-Outcomes-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Parallel-Outcomes-iOS-Simulator
+          path: Parallel-Outcomes-iOS-Simulator.zip
+          retention-days: 7

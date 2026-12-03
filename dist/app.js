@@ -1,5 +1,6 @@
 import { EVENTS, historyFor, COLORS } from './data.js';
 import { FEE_RATE, freshAccount, quoteBuy, quoteSell, buy, sell, scenarios, validateAccount, money } from './engine.js';
+import { isNative, initializeNative, loadStoredAccount, storeAccount, exportDocument } from './native.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -11,16 +12,17 @@ const pct = v => `${fmt(v*100,1).replace('.0','')}%`;
 const KEY = 'parallel-account-v1';
 let storageIssue = '';
 let account = freshAccount();
-try { const saved = localStorage.getItem(KEY); if(saved) { const data=JSON.parse(saved); if(validateAccount(data)) account=data; else storageIssue='已保存的账户数据无效，已启用新的模拟账户。'; } } catch { storageIssue='浏览器存储不可用。本次操作只能在当前页面保留，请导出账户数据。'; }
+await initializeNative();
+try { const saved = await loadStoredAccount(KEY); if(saved) { const data=JSON.parse(saved); if(validateAccount(data)) account=data; else storageIssue='已保存的账户数据无效，已启用新的模拟账户。'; } } catch { storageIssue='设备存储不可用。本次操作只能在当前页面保留，请导出账户数据。'; }
 let events = [...EVENTS];
 let event = events[0];
 let outcomeId = event.outcomes[1].id;
 let category = '全部', query = '', page = 'workspace', range = '24H', side = 'buy';
 let currentQuote = null, quoteError = '', toastTimer, fetchController;
 
-function save(next) {
+async function save(next) {
   account = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { storageIssue='存储失败，请导出账户数据，避免刷新后丢失。'; toast(storageIssue); }
+  try { await storeAccount(KEY, JSON.stringify(next)); } catch { storageIssue='存储失败，请导出账户数据，避免退出后丢失。'; toast(storageIssue); }
 }
 function toast(message) {
   clearTimeout(toastTimer); $('#toast').textContent=message; $('#toast').classList.add('visible');
@@ -66,7 +68,7 @@ $('#search-input').addEventListener('input',e=>{query=e.target.value;renderEvent
 function renderHeader() {
   $('#cash-label').textContent=fmt(account.cash);
   $('#position-count').textContent=account.positions.length;
-  $('#footer-state').textContent=storageIssue?'浏览器存储异常 · 请导出数据':'演示模式 · 数据保存在本机';
+  $('#footer-state').textContent=storageIssue?'设备存储异常 · 请导出数据':`演示模式 · ${isNative?'iPhone 本地保存':'数据保存在本机'}`;
 }
 function renderEvent() {
   renderHeader();
@@ -131,7 +133,7 @@ function renderOrder() {
   const amounts=side==='buy'?[25,50,100,250]:[25,50,75,100];
   $('#amount-presets').innerHTML=amounts.map(a=>`<button data-amount="${a}">${side==='buy'?'$':''}${a}${side==='sell'?'%':''}</button>`).join('');
   $('#order-balance').textContent=`${fmt(account.cash)} USDC`;
-  $('#order-disclaimer').innerHTML=event.mode==='demo'?'使用虚拟 USDC，成交保存在此浏览器。<br>模拟盘口与费用不代表真实市场。':'当前为外部市场数据，只读查看。<br>未连接真实交易或钱包签名。';
+  $('#order-disclaimer').innerHTML=event.mode==='demo'?'使用虚拟 USDC，成交保存在此设备。<br>模拟盘口与费用不代表真实市场。':'当前为外部市场数据，只读查看。<br>未连接真实交易或钱包签名。';
   updateQuote();
 }
 function getDraft() { return currentQuote && !quoteError ? {outcomeId,quote:currentQuote,side} : null; }
@@ -175,11 +177,11 @@ $('#preview-button').onclick=()=>{
   const rows=scenarios(account,event,{outcomeId,quote,side});
   showModal('确认模拟交易',`<div class="review-summary"><span class="field-caption">${selectedSide==='buy'?'买入':'卖出'} · ${esc(selected.title)}</span><strong>${fmt(quote.qty,4)} <span style="font-size:14px">份 YES</span></strong><p>${esc(event.shortTitle||event.title)}</p></div><div class="review-rows"><div class="quote-row"><span>${selectedSide==='buy'?'总支出':'净回款'}</span><strong>${fmt(quote.total)} USDC</strong></div><div class="quote-row"><span>其中模拟费用</span><strong>${fmt(quote.fee)} USDC</strong></div><div class="quote-row"><span>成交后可用余额</span><strong>${fmt(account.cash+quote.total*(selectedSide==='buy'?-1:1))} USDC</strong></div></div><div class="review-scenarios">${rows.map(r=>`<div><span>${esc(r.title)}时</span><strong class="mono ${tone(r.projectedPnl)}">${usd(r.projectedPnl)}</strong></div>`).join('')}</div><p style="font-size:11px;margin:20px 0 0">这是本机模拟成交，不会发送链上交易或使用真实资金。</p>`,`<button class="button ghost" id="cancel-order">继续调整</button><button class="button primary" id="confirm-order">确认模拟${selectedSide==='buy'?'买入':'卖出'}</button>`);
   $('#cancel-order').onclick=()=>$('#modal').close();
-  $('#confirm-order').onclick=()=>{
+  $('#confirm-order').onclick=async()=>{
     const button=$('#confirm-order');button.disabled=true;
     try {
-      if(selectedSide==='buy')save(buy(account,selectedEvent,selectedId,budget));
-      else { const pos=account.positions.find(p=>p.eventId===selectedEvent.id&&p.outcomeId===selectedId);if(!pos)throw new Error('仓位已发生变化，请重新预览');save(sell(account,selectedEvent,selectedId,quote.qty/pos.qty)); }
+      if(selectedSide==='buy')await save(buy(account,selectedEvent,selectedId,budget));
+      else { const pos=account.positions.find(p=>p.eventId===selectedEvent.id&&p.outcomeId===selectedId);if(!pos)throw new Error('仓位已发生变化，请重新预览');await save(sell(account,selectedEvent,selectedId,quote.qty/pos.qty)); }
       $('#modal').close();if(selectedSide==='sell')setSide('buy');renderEvent();toast(`模拟${selectedSide==='buy'?'买入':'卖出'}成功，仓位和记录已更新`);
     }catch(e){toast(e.message);button.disabled=false;}
   };
@@ -208,15 +210,15 @@ function showHelp(){showModal('组合是怎样算出来的？',`<h3>同一事件
 $('#rules-button').onclick=showRules;$('#help-button').onclick=showHelp;$('#footer-help').onclick=showHelp;
 $('#example-button').onclick=()=>{
   showModal('载入示例组合',`<p>这会用当前虚拟余额，模拟买入“${esc(event.outcomes[1].title)}”100 USDC 和“${esc(event.outcomes[2]?.title||event.outcomes[0].title)}”50 USDC。</p><p>已有仓位会保留。成交后你能直接比较，150 USDC 分散在两个结果时，每个结局分别意味着什么。</p>`,`<button class="button ghost" id="cancel-example">取消</button><button class="button primary" id="confirm-example">买入示例组合</button>`);
-  $('#cancel-example').onclick=()=>$('#modal').close();$('#confirm-example').onclick=()=>{try{let next=buy(account,event,event.outcomes[1].id,100);next=buy(next,event,event.outcomes[2]?.id||event.outcomes[0].id,50);save(next);$('#modal').close();$('#amount-input').value='25';renderEvent();toast('两笔示例交易已完成，试试调整右侧金额');}catch(e){toast(e.message);}};
+  $('#cancel-example').onclick=()=>$('#modal').close();$('#confirm-example').onclick=async()=>{$('#confirm-example').disabled=true;try{let next=buy(account,event,event.outcomes[1].id,100);next=buy(next,event,event.outcomes[2]?.id||event.outcomes[0].id,50);await save(next);$('#modal').close();$('#amount-input').value='25';renderEvent();toast('两笔示例交易已完成，试试调整右侧金额');}catch(e){if($('#confirm-example'))$('#confirm-example').disabled=false;toast(e.message);}};
 };
 
-function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function exportAccount(){download(JSON.stringify(account,null,2),'parallel-account.json','application/json');toast('账户数据已导出');}
-function exportCSV(){if(!account.orders.length){toast('还没有可导出的交易记录');return;}const cell=v=>`"${String(v??'').replaceAll('"','""')}"`;const header=['时间','事件','结果','方向','份额','均价','费用','总支出或净回款','实现盈亏'];const rows=account.orders.map(o=>[o.at,o.eventTitle,o.outcomeTitle,o.side,o.qty,o.average,o.fee,o.total,o.realized??'']);download('\uFEFF'+[header,...rows].map(row=>row.map(cell).join(',')).join('\r\n'),'parallel-trades.csv','text/csv;charset=utf-8');toast('成交 CSV 已导出');}
+async function download(content,name,type){try{const result=await exportDocument(content,name,type);if(result!=='cancelled')toast(isNative?'已打开系统分享，可保存到文件':'文件已导出');}catch(e){toast('导出失败：'+e.message);}}
+function exportAccount(){void download(JSON.stringify(account,null,2),'parallel-account.json','application/json');}
+function exportCSV(){if(!account.orders.length){toast('还没有可导出的交易记录');return;}const cell=v=>`"${String(v??'').replace(/^[=+@-]/, c=>"'"+c).replaceAll('"','""')}"`;const header=['时间','事件','结果','方向','份额','均价','费用','总支出或净回款','实现盈亏'];const rows=account.orders.map(o=>[o.at,o.eventTitle,o.outcomeTitle,o.side,o.qty,o.average,o.fee,o.total,o.realized??'']);void download('\uFEFF'+[header,...rows].map(row=>row.map(cell).join(',')).join('\r\n'),'parallel-trades.csv','text/csv;charset=utf-8');}
 $$('[data-action="export"]').forEach(b=>b.onclick=exportAccount);$$('[data-action="csv"]').forEach(b=>b.onclick=exportCSV);
-function showSettings(){showModal('账户与数据',`<p>你的模拟账户只保存在当前浏览器中。可导出备份，并在另一台设备导入。</p><div class="settings-list"><button class="button ghost" id="export-account">导出账户 JSON</button><label class="button ghost file-label">导入账户备份<input type="file" accept="application/json,.json" id="import-account" hidden></label><button class="button ghost" id="export-csv">导出成交 CSV</button><button class="button danger" id="reset-account">重置模拟账户</button></div><p class="settings-warning" style="margin-top:20px">重置会清除本浏览器的模拟仓位和记录，恢复 1,000 虚拟 USDC。不会影响任何真实钱包。</p>`);$('#export-account').onclick=exportAccount;$('#export-csv').onclick=exportCSV;$('#import-account').onchange=importAccount;$('#reset-account').onclick=()=>{showModal('重置模拟账户？','<p>当前模拟仓位和成交记录将从此浏览器清除。建议先导出账户 JSON。</p>','<button class="button ghost" id="cancel-reset">取消</button><button class="button danger" id="confirm-reset">确认重置</button>');$('#cancel-reset').onclick=()=>$('#modal').close();$('#confirm-reset').onclick=()=>{save(freshAccount());$('#modal').close();renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();toast('已恢复 1,000 虚拟 USDC');};};}
-async function importAccount(e){try{const file=e.target.files[0];if(!file)return;if(file.size>2e6)throw new Error('备份文件超过 2 MB');const raw=JSON.parse(await file.text());if(!validateAccount(raw))throw new Error('账户格式不正确或包含无效数值');if(raw.positions.some(p=>!EVENTS.some(ev=>ev.id===p.eventId&&ev.outcomes.some(o=>o.id===p.outcomeId))))throw new Error('备份包含不支持的事件');showModal('替换当前模拟账户？',`<p>将导入 ${raw.positions.length} 个仓位、${raw.orders.length} 条记录，可用余额 ${fmt(raw.cash)} 虚拟 USDC。当前账户将被替换。</p>`,'<button class="button ghost" id="cancel-import">取消</button><button class="button primary" id="confirm-import">确认导入</button>');$('#cancel-import').onclick=()=>$('#modal').close();$('#confirm-import').onclick=()=>{save(raw);$('#modal').close();renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();toast('账户备份已导入');};}catch(err){toast(err.message);}}
+function showSettings(){showModal('账户与数据',`<p>你的模拟账户保存在当前设备中。可导出备份，并在另一台设备导入。</p><div class="settings-list"><button class="button ghost" id="export-account">导出账户 JSON</button><label class="button ghost file-label">导入账户备份<input type="file" accept="application/json,.json" id="import-account" hidden></label><button class="button ghost" id="export-csv">导出成交 CSV</button><button class="button danger" id="reset-account">重置模拟账户</button></div><p class="settings-warning" style="margin-top:20px">重置会清除当前设备的模拟仓位和记录，恢复 1,000 虚拟 USDC。不会影响任何真实钱包。</p>`);$('#export-account').onclick=exportAccount;$('#export-csv').onclick=exportCSV;$('#import-account').onchange=importAccount;$('#reset-account').onclick=()=>{showModal('重置模拟账户？','<p>当前模拟仓位和成交记录将从此设备清除。建议先导出账户 JSON。</p>','<button class="button ghost" id="cancel-reset">取消</button><button class="button danger" id="confirm-reset">确认重置</button>');$('#cancel-reset').onclick=()=>$('#modal').close();$('#confirm-reset').onclick=async()=>{$('#confirm-reset').disabled=true;await save(freshAccount());$('#modal').close();renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();toast('已恢复 1,000 虚拟 USDC');};};}
+async function importAccount(e){try{const file=e.target.files[0];if(!file)return;if(file.size>2e6)throw new Error('备份文件超过 2 MB');const raw=JSON.parse(await file.text());if(!validateAccount(raw))throw new Error('账户格式不正确或包含无效数值');if(raw.positions.some(p=>!EVENTS.some(ev=>ev.id===p.eventId&&ev.outcomes.some(o=>o.id===p.outcomeId))))throw new Error('备份包含不支持的事件');showModal('替换当前模拟账户？',`<p>将导入 ${raw.positions.length} 个仓位、${raw.orders.length} 条记录，可用余额 ${fmt(raw.cash)} 虚拟 USDC。当前账户将被替换。</p>`,'<button class="button ghost" id="cancel-import">取消</button><button class="button primary" id="confirm-import">确认导入</button>');$('#cancel-import').onclick=()=>$('#modal').close();$('#confirm-import').onclick=async()=>{$('#confirm-import').disabled=true;await save(raw);$('#modal').close();renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();toast('账户备份已导入');};}catch(err){toast(err.message);}}
 $('#settings-button').onclick=showSettings;
 
 function showData(){showModal('市场数据',`<p>内置演示事件可以完整试算和模拟买卖。也可尝试读取 DFlow 的 Solana 预测市场公开接口。</p><div class="data-status" id="data-status">演示模式：3 个事件，价格、历史、盘口均为演示数据。\n实时模式：只读；接口可能需要访问权限，失败时保留演示数据。</div><div class="settings-list"><button class="button primary" id="load-live">读取 DFlow 实时事件</button><button class="button ghost" id="use-demo">返回演示事件</button></div><p style="font-size:12px;margin-top:20px">数据来源：<a href="https://dflow.net" target="_blank" rel="noopener noreferrer">DFlow</a>。此版本未接入真实下单，实时事件的结算关系仍需核实。</p>`);$('#load-live').onclick=loadLive;$('#use-demo').onclick=()=>{fetchController?.abort();events=[...EVENTS];category='全部';query='';$('#search-input').value='';$$('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category==='全部'));selectEvent(EVENTS[0].id);$('#modal').close();navigate('workspace');toast('已切换到演示事件');};}
