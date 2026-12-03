@@ -24,7 +24,7 @@ npm run ios:open
 
 在 Xcode 中选择 iPhone 模拟器，运行 `App`。详细环境与真机操作见 [IOS.md](IOS.md)。
 
-本次环境只有 Command Line Tools，没有完整 Xcode；工程生成、资源同步与结构检查成功，尚未编译、运行模拟器或生成可安装 IPA。原生插件尚未在设备上验收。网页端仍可直接运行。
+本机只有 Command Line Tools，没有完整 Xcode。已通过 GitHub 官方 Xcode 27 环境编译，生成未签名的 iOS 模拟器 App：[成功构建记录](https://github.com/kaylia-builder/parallel-outcomes/actions/runs/47182696679)。尚未启动模拟器或在真机验收插件，也未生成真机 IPA / TestFlight 版本。网页端仍可直接运行。
 
 ## 已实现
 

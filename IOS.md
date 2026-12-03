@@ -58,6 +58,10 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App \
 
 本机已通过 9 项逻辑测试、JS 构建、语法检查、iOS 资源同步和 plist / Xcode 工程文件格式检查。
 
-本机没有完整 Xcode，仅安装 Command Line Tools，因此尚未进行原生编译、模拟器运行、真机插件验证、签名、TestFlight 分发或商店提交。这是当前剩余的原生验收工作，不能将浏览器手机尺寸预览当作已运行 iOS 应用。
+本机没有完整 Xcode，仅安装 Command Line Tools，因此改用 GitHub 官方 Xcode 27 runner 进行原生编译。
+
+**云端模拟器编译已成功**：[构建记录](https://github.com/kaylia-builder/parallel-outcomes/actions/runs/47182696679)，源码提交 `7d8bafad6846d65939dd62813bafdcded6a937f8`。该 run 包含名为 `Parallel-Outcomes-iOS-Simulator` 的构建产物，内部 ZIP 为未签名的 `App.app`，用于 iPhone 模拟器，不能直接安装到真实 iPhone。
+
+尚未进行模拟器启动、真机插件验证、Apple 签名、TestFlight 分发或商店提交。不能将编译通过或浏览器手机尺寸预览当作已运行 iOS 应用。
 
 交易能力与网页版一致：只有本机模拟成交，真实行情接口未完成验证，没有真实钱包或真实下单。

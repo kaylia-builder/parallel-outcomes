@@ -14,3 +14,11 @@
 文案检查：0 FAIL；1 WARN 为页面上的结果数量、仓位数量计数，保留，因为是应用真实状态而非营销统计。
 
 交付状态：本地预览已运行并打开。
+
+## iOS 版本 · 0.2.0
+
+- 新增原生写入队列测试，总计 9/9 通过；JS 构建、语法、iOS sync 通过。
+- 工程 / Info.plist / PrivacyInfo.xcprivacy 均通过 plutil 校验。
+- 浏览器回归：升级原生桥接代码后，已有 947.28 模拟余额与三条交易记录保持不变；393px 视口无横向页面溢出，搜索字体 16px，控制台无脚本错误。
+- GitHub Xcode 27 runner 编译成功，生成未签名 iOS 模拟器 App 并上传构建产物：[run 47182696679](https://github.com/kaylia-builder/parallel-outcomes/actions/runs/47182696679)。对应提交 7d8bafad6846d65939dd62813bafdcded6a937f8。
+- 尚未在模拟器或真机启动、验证原生插件或进行 Apple 签名，不将编译成功报告为真机验收通过。
