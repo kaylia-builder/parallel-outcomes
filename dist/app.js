@@ -1,4 +1,6 @@
 import { EVENTS, historyFor, COLORS } from './data.js';
+import { fetchRealEvents, fetchRealHistory } from './live.js';
+import { initializeWallet, connectPhantom, observeWallet, refreshWalletBalance, getWalletState, disconnectWallet } from './wallet.js';
 import { FEE_RATE, freshAccount, quoteBuy, quoteSell, buy, sell, scenarios, validateAccount, money } from './engine.js';
 import { isNative, initializeNative, loadStoredAccount, storeAccount, exportDocument } from './native.js';
 
@@ -8,14 +10,17 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const fmt = (v,d=2) => Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const usd = v => `${v < -.005 ? '−' : v > .005 ? '+' : ''}$${fmt(Math.abs(v))}`;
 const tone = v => v < -.005 ? 'negative' : v > .005 ? 'positive' : 'muted';
-const pct = v => `${fmt(v*100,1).replace('.0','')}%`;
+const pct = v => v===null||v===undefined?'—':`${fmt(v*100,1).replace('.0','')}%`;
 const KEY = 'parallel-account-v1';
 let storageIssue = '';
 let account = freshAccount();
 await initializeNative();
 try { const saved = await loadStoredAccount(KEY); if(saved) { const data=JSON.parse(saved); if(validateAccount(data)) account=data; else storageIssue='已保存的账户数据无效，已启用新的模拟账户。'; } } catch { storageIssue='设备存储不可用。本次操作只能在当前页面保留，请导出账户数据。'; }
-let events = [...EVENTS];
-let event = events[0];
+let events = [];
+let liveMode = true, feedError = '', lastFetched = null, refreshing = false;
+let chartRequest = 0;
+const historyCache = new Map();
+let event = EVENTS[0];
 let outcomeId = event.outcomes[1].id;
 let category = '全部', query = '', page = 'workspace', range = '24H', side = 'buy';
 let currentQuote = null, quoteError = '', toastTimer, fetchController;
@@ -68,13 +73,22 @@ $('#search-input').addEventListener('input',e=>{query=e.target.value;renderEvent
 function renderHeader() {
   $('#cash-label').textContent=fmt(account.cash);
   $('#position-count').textContent=account.positions.length;
-  $('#footer-state').textContent=storageIssue?'设备存储异常 · 请导出数据':`演示模式 · ${isNative?'iPhone 本地保存':'数据保存在本机'}`;
+  $('#footer-state').textContent=liveMode?(feedError?'行情刷新失败 · 保留上次抓取数据':`Kalshi 公开行情 · ${lastFetched?'抓取于 '+new Date(lastFetched).toLocaleTimeString('zh-CN',{hour12:false}):'正在连接'}`):(storageIssue?'设备存储异常 · 请导出数据':`演示模式 · ${isNative?'iPhone 本地保存':'数据保存在本机'}`);
+  $('.account-chip').classList.toggle('hidden',liveMode);
+  $('.mode-badge').textContent=liveMode?'真实行情 · 只读':'模拟交易';
+  $('#example-button').classList.toggle('hidden',liveMode);
 }
 function renderEvent() {
   renderHeader();
   $('#event-title').textContent=event.title;
   $('#event-category').textContent=event.category;
-  $('#event-source').textContent=event.mode==='demo'?'演示事件 · 非真实市场':`${event.source} · 实时只读`;
+  $('#event-source').textContent=event.mode==='demo'?'演示事件 · 非真实市场':`${event.source} · 公开报价 · 30 秒轮询`;
+  $('#workspace-content').classList.remove('hidden');
+  $('.order-panel').classList.toggle('live-mode',event.mode==='live');
+  $('.order-panel h3').textContent=event.mode==='live'?'实时公开报价':'配置一笔交易';
+  $('.order-panel .small-badge').textContent=event.mode==='live'?'Kalshi':'模拟';
+  $('.chart-foot>span:last-child').textContent=event.mode==='live'?'报价单位 USD':'单份兑付 1 USDC';
+  $('.outcomes-table th:nth-child(3)').textContent=event.mode==='live'?'买价 / 卖价':'演示变化';
   $('#event-close').textContent=event.closes;
   $('#event-description').textContent=event.description;
   $('#outcomes-count').textContent=event.outcomes.length;
@@ -85,7 +99,7 @@ function renderEvent() {
 function renderOutcomes() {
   $('#outcomes-body').innerHTML=event.outcomes.map(o=>{
     const pos=account.positions.find(p=>p.eventId===event.id&&p.outcomeId===o.id);
-    return `<tr class="${o.id===outcomeId?'selected':''}"><td><div class="outcome-name"><span class="color-dot" style="background:${o.color}"></span><span><strong>${esc(o.title)}</strong><small>${esc(o.subtitle||'YES 合约')}</small></span></div></td><td><div class="price-cell">${pct(o.price)}</div><div class="price-bar"><span style="width:${Math.round(o.price*100)}%;background:${o.color}"></span></div></td><td class="mono ${o.change<0?'negative':'positive'}">${event.mode==='demo'?`${o.change>0?'+':''}${fmt(o.change,1)} pp`:'—'}</td><td class="mono ${pos?'':'muted'}">${pos?fmt(pos.qty,2):'—'}</td><td><button class="select-outcome" data-outcome="${esc(o.id)}" aria-label="选择 ${esc(o.title)}">${o.id===outcomeId?'已选':'选择'}</button></td></tr>`;
+    return `<tr class="${o.id===outcomeId?'selected':''}"><td><div class="outcome-name"><span class="color-dot" style="background:${o.color}"></span><span><strong>${esc(o.title)}</strong><small>${esc(o.subtitle||'YES 合约')}</small></span></div></td><td><div class="price-cell">${pct(o.price)}</div><div class="price-bar"><span style="width:${Math.round(o.price*100)}%;background:${o.color}"></span></div></td><td class="mono ${event.mode==='demo'?(o.change<0?'negative':'positive'):''}">${event.mode==='demo'?`${o.change>0?'+':''}${fmt(o.change,1)} pp`:`${fmt(o.bid,4)} / ${fmt(o.ask,4)}`}</td><td class="mono ${pos?'':'muted'}">${pos?fmt(pos.qty,2):'—'}</td><td><button class="select-outcome" data-outcome="${esc(o.id)}" aria-label="选择 ${esc(o.title)}">${o.id===outcomeId?'已选':'选择'}</button></td></tr>`;
   }).join('');
   $$('#outcomes-body [data-outcome]').forEach(b=>b.onclick=()=>{
     outcomeId=b.dataset.outcome;
@@ -95,10 +109,7 @@ function renderOutcomes() {
 }
 function renderChart() {
   $('#chart-legend').innerHTML=event.outcomes.map(o=>`<span class="legend-item"><span class="color-dot" style="background:${o.color}"></span>${esc(o.title)} <strong>${pct(o.price)}</strong></span>`).join('');
-  if(event.mode!=='demo') {
-    $('#market-chart').innerHTML=`<div class="empty" style="border:0;padding:48px 16px"><h3>实时价格快照</h3><p>此接口未提供历史轨迹，不生成推测曲线。</p></div>`;
-    $('#chart-caption').textContent='DFlow 价格快照 · 不含模拟历史'; return;
-  }
+  if(event.mode!=='demo') { renderLiveChart(); return; }
   const n=range==='1H'?20:range==='7D'?65:40;
   const history=historyFor(event,n), W=700,H=208,L=36,R=38,T=12,B=24;
   const x=i=>L+i/(n-1)*(W-L-R), y=v=>T+(1-v)*(H-T-B);
@@ -139,6 +150,12 @@ function renderOrder() {
 function getDraft() { return currentQuote && !quoteError ? {outcomeId,quote:currentQuote,side} : null; }
 function updateQuote() {
   currentQuote=null;quoteError='';
+  if(event.mode==='live'){
+    const o=event.outcomes.find(o=>o.id===outcomeId);
+    $('#quote-details').innerHTML=`<div class="quote-row"><span>YES 最优买价</span><strong>${fmt(o.bid,4)} USD</strong></div><div class="quote-row"><span>YES 最优卖价</span><strong>${fmt(o.ask,4)} USD</strong></div><div class="quote-row"><span>最近成交价</span><strong>${o.last===null?'—':fmt(o.last,4)} USD</strong></div><div class="quote-row total"><span>买卖价差</span><strong>${fmt(o.ask-o.bid,4)} USD</strong></div><div class="source-meta">数据字段更新时间<br>${o.sourceUpdatedAt?esc(new Date(o.sourceUpdatedAt).toLocaleString('zh-CN',{hour12:false})):'来源未提供'}</div>`;
+    $('#order-error').textContent='';$('#preview-button').disabled=true;$('#preview-button').textContent='只读行情 · 未接入交易';renderScenarios();return;
+  }
+  $('#preview-button').textContent='预览组合变化';
   const o=event.outcomes.find(o=>o.id===outcomeId), amount=Number($('#amount-input').value);
   try {
     if(event.mode!=='demo') throw new Error('实时数据仅供查看。请选择演示事件体验组合交易。');
@@ -162,6 +179,10 @@ function updateQuote() {
   renderScenarios();
 }
 function renderScenarios() {
+  if(event.mode==='live'){
+    $('#scenario-summary').innerHTML='<span>Kalshi 真实市场行情；Phantom Devnet 钱包单独连接。</span>';
+    $('#scenario-cards').innerHTML='<div class="live-position-note">尚未接入 Kalshi 持仓，因此不生成你的组合盈亏。连接 Devnet 钱包后，可查看真实测试 SOL 余额。</div>';return;
+  }
   if(!event.exclusive||!event.exhaustive) {
     $('#scenario-summary').innerHTML='<span>当前事件的互斥性或覆盖范围未经核实。</span>';
     $('#scenario-cards').innerHTML='<div class="empty" style="grid-column:1/-1">为避免错误的结算试算，暂不生成分支盈亏。</div>';return;
@@ -204,9 +225,9 @@ function renderHistory() {
 
 function showRules() {
   const live=event.mode!=='demo';
-  showModal('事件与结算规则',`<p><strong>${esc(event.title)}</strong></p>${live?`<p>${esc(event.description)}</p><p>当前只展示接口原始结果列表；结果是否互斥、是否覆盖完整尚未核实，因此不进行组合结算试算。</p>`:`<p>此事件和所有价格均为产品演示。不是可交易的真实合约，也没有真实资金结算。</p><ul><li>每份 YES 在对应结果发生时兑付 1 虚拟 USDC，否则兑付 0。</li><li>所有结果互斥，且包含“其他”或完整价格区间，只有一个结果成立。</li>${event.id==='demo-sol'?'<li>价格边界归入较高区间。例如恰好 $150 属于 $150–$200。</li>':''}${event.id==='demo-ai'?'<li>榜单同分时，按 Google、Anthropic、OpenAI、其他的演示顺序选出唯一第一名。</li>':''}<li>模拟买卖费率均为 0.5%，来自产品演示设定。</li><li>成交遍历四档固定模拟盘口，超出深度时拒绝成交。</li></ul>`}<p style="font-size:12px">最终盈亏按结算规则计算；屏幕上的市场价格不保证等于真实发生概率。</p>`);
+  showModal('事件与结算规则',`<p><strong>${esc(event.title)}</strong></p>${live?`<p>${esc(event.description)}</p><p>${event.exclusive?'来源标记结果互斥。':'来源未确认互斥关系。'}真实交易须以原始合约规则为准。</p>${event.outcomes.map(o=>`<h3>${esc(o.title)}</h3><p>${esc(o.rules||'来源未提供规则')}</p><p>${esc(o.rulesSecondary||'')}</p>`).join('')}<p><a href="${esc(event.apiUrl)}" target="_blank" rel="noopener noreferrer">查看原始事件 API 数据</a></p>`:`<p>此事件和所有价格均为产品演示。不是可交易的真实合约，也没有真实资金结算。</p><ul><li>每份 YES 在对应结果发生时兑付 1 虚拟 USDC，否则兑付 0。</li><li>所有结果互斥，且包含“其他”或完整价格区间，只有一个结果成立。</li>${event.id==='demo-sol'?'<li>价格边界归入较高区间。例如恰好 $150 属于 $150–$200。</li>':''}${event.id==='demo-ai'?'<li>榜单同分时，按 Google、Anthropic、OpenAI、其他的演示顺序选出唯一第一名。</li>':''}<li>模拟买卖费率均为 0.5%，来自产品演示设定。</li><li>成交遍历四档固定模拟盘口，超出深度时拒绝成交。</li></ul>`}<p style="font-size:12px">最终盈亏按结算规则计算；屏幕上的市场价格不保证等于真实发生概率。</p>`);
 }
-function showHelp(){showModal('组合是怎样算出来的？',`<h3>同一事件，逐个结局计算</h3><p>如果结果 A 发生，持有的 A 份额每份兑付 1 USDC，其余结果兑付 0。我们把该结局下全部兑付加起来，再减去该事件所有持仓的买入成本。</p><h3>加入一笔计划交易</h3><p>买入时，增加对应结果的份额和含费成本。卖出试算时，减少对应份额，并将本笔净回款计入试算盈亏。历史已实现盈亏独立显示在仓位页。</p><h3>价格与成交价</h3><p>市场价格为中间价。模拟成交会逐档消耗盘口深度，买价更高、卖价更低；每次收取 0.5% 模拟费用。小数份额保留四位，资金保留两位。</p><h3>数据与资金</h3><p>内置三个事件使用标记清楚的演示数据。实时市场接入为只读模式，不生成虚构的历史轨迹。当前版本不请求钱包签名，也不发送真实交易。</p>`);}
+function showHelp(){showModal('组合是怎样算出来的？',`<h3>同一事件，逐个结局计算</h3><p>如果结果 A 发生，持有的 A 份额每份兑付 1 USDC，其余结果兑付 0。我们把该结局下全部兑付加起来，再减去该事件所有持仓的买入成本。</p><h3>加入一笔计划交易</h3><p>买入时，增加对应结果的份额和含费成本。卖出试算时，减少对应份额，并将本笔净回款计入试算盈亏。历史已实现盈亏独立显示在仓位页。</p><h3>价格与成交价</h3><p>市场价格为中间价。模拟成交会逐档消耗盘口深度，买价更高、卖价更低；每次收取 0.5% 模拟费用。小数份额保留四位，资金保留两位。</p><h3>数据与资金</h3><p>默认事件、公开买卖报价和历史成交价来自 Kalshi。仅在主动切换到演示练习时显示内置演示数据。可连接 Phantom Devnet 并读取测试余额；当前版本不请求钱包签名，也不发送真实交易。</p>`);}
 $('#rules-button').onclick=showRules;$('#help-button').onclick=showHelp;$('#footer-help').onclick=showHelp;
 $('#example-button').onclick=()=>{
   showModal('载入示例组合',`<p>这会用当前虚拟余额，模拟买入“${esc(event.outcomes[1].title)}”100 USDC 和“${esc(event.outcomes[2]?.title||event.outcomes[0].title)}”50 USDC。</p><p>已有仓位会保留。成交后你能直接比较，150 USDC 分散在两个结果时，每个结局分别意味着什么。</p>`,`<button class="button ghost" id="cancel-example">取消</button><button class="button primary" id="confirm-example">买入示例组合</button>`);
@@ -221,11 +242,59 @@ function showSettings(){showModal('账户与数据',`<p>你的模拟账户保存
 async function importAccount(e){try{const file=e.target.files[0];if(!file)return;if(file.size>2e6)throw new Error('备份文件超过 2 MB');const raw=JSON.parse(await file.text());if(!validateAccount(raw))throw new Error('账户格式不正确或包含无效数值');if(raw.positions.some(p=>!EVENTS.some(ev=>ev.id===p.eventId&&ev.outcomes.some(o=>o.id===p.outcomeId))))throw new Error('备份包含不支持的事件');showModal('替换当前模拟账户？',`<p>将导入 ${raw.positions.length} 个仓位、${raw.orders.length} 条记录，可用余额 ${fmt(raw.cash)} 虚拟 USDC。当前账户将被替换。</p>`,'<button class="button ghost" id="cancel-import">取消</button><button class="button primary" id="confirm-import">确认导入</button>');$('#cancel-import').onclick=()=>$('#modal').close();$('#confirm-import').onclick=async()=>{$('#confirm-import').disabled=true;await save(raw);$('#modal').close();renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();toast('账户备份已导入');};}catch(err){toast(err.message);}}
 $('#settings-button').onclick=showSettings;
 
-function showData(){showModal('市场数据',`<p>内置演示事件可以完整试算和模拟买卖。也可尝试读取 DFlow 的 Solana 预测市场公开接口。</p><div class="data-status" id="data-status">演示模式：3 个事件，价格、历史、盘口均为演示数据。\n实时模式：只读；接口可能需要访问权限，失败时保留演示数据。</div><div class="settings-list"><button class="button primary" id="load-live">读取 DFlow 实时事件</button><button class="button ghost" id="use-demo">返回演示事件</button></div><p style="font-size:12px;margin-top:20px">数据来源：<a href="https://dflow.net" target="_blank" rel="noopener noreferrer">DFlow</a>。此版本未接入真实下单，实时事件的结算关系仍需核实。</p>`);$('#load-live').onclick=loadLive;$('#use-demo').onclick=()=>{fetchController?.abort();events=[...EVENTS];category='全部';query='';$('#search-input').value='';$$('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category==='全部'));selectEvent(EVENTS[0].id);$('#modal').close();navigate('workspace');toast('已切换到演示事件');};}
+function showData(){showModal('市场数据来源',`<p>当前真实行情来自 Kalshi 公开 API，以美元计价，每 30 秒抓取一次；不是 Solana Devnet 上的可交易合约。</p><div class="data-status">${liveMode?'真实行情模式':'已主动选择演示模式'}${lastFetched?'\n最近抓取：'+new Date(lastFetched).toLocaleString('zh-CN',{hour12:false}):''}${feedError?'\n刷新错误：'+esc(feedError):''}</div><p>历史曲线仅使用接口返回的成交 K 线；缺失数据留空。当前报价和历史成交价可能不同。</p><div class="settings-list"><button class="button primary" id="load-live">刷新真实行情</button><button class="button ghost" id="use-demo">切换到演示练习</button></div><p style="font-size:12px;margin-top:16px">DFlow 接口当前返回 403，未冒充已接通。钱包与交易执行均独立显示状态。</p><p><a href="https://docs.kalshi.com/api-reference/events/get-events" target="_blank" rel="noopener noreferrer">Kalshi 官方接口说明</a></p>`);$('#load-live').onclick=async()=>{$('#load-live').disabled=true;await loadRealMarkets(true);$('#modal').close();};$('#use-demo').onclick=()=>{liveMode=false;events=[...EVENTS];feedError='';category='全部';query='';$('#search-input').value='';$$('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category==='全部'));selectEvent(EVENTS[0].id);$('#modal').close();navigate('workspace');toast('已主动切换到演示练习，全部交易均为本机模拟');};}
 $('#data-button').onclick=showData;
-async function loadLive(){const status=$('#data-status'),button=$('#load-live');button.disabled=true;button.textContent='正在读取…';status.classList.remove('error');status.textContent='正在连接 DFlow 公开接口…';fetchController?.abort();fetchController=new AbortController();const timer=setTimeout(()=>fetchController.abort(),12000);try{const response=await fetch('https://prediction-markets-api.dflow.net/api/v1/events?limit=100&withNestedMarkets=true',{signal:fetchController.signal});if(!response.ok)throw new Error(`接口返回 HTTP ${response.status}`);const raw=await response.json();const source=Array.isArray(raw)?raw:raw.events||raw.data;if(!Array.isArray(source))throw new Error('接口结构与预期不符');const live=source.map(normalizeDFlow).filter(Boolean).slice(0,12);if(!live.length)throw new Error('未找到包含有效报价的多结果事件');events=[...EVENTS,...live];category='全部';query='';$('#search-input').value='';$$('[data-category]').forEach(b=>b.classList.toggle('active',b.dataset.category==='全部'));selectEvent(live[0].id);$('#modal').close();navigate('workspace');toast(`已读取 ${live.length} 个多结果事件（只读）`);}catch(err){status.classList.add('error');status.textContent=`实时接入未成功：${err.name==='AbortError'?'连接超时或请求取消':err.message}。\n当前仍为演示数据，没有把模拟价格显示为实时行情。`;button.disabled=false;button.textContent='重试读取';}finally{clearTimeout(timer);}}
-function normalizeDFlow(raw){if(!raw||typeof raw.title!=='string'||!Array.isArray(raw.markets)||raw.markets.length<2)return null;const outcomes=raw.markets.map((m,i)=>{const bid=Number(m.yesBid),ask=Number(m.yesAsk);if(!Number.isFinite(bid)||!Number.isFinite(ask)||bid<0||ask<=0||bid>ask||ask>1)return null;const id=m.ticker||m.marketTicker,title=m.yesSubTitle||m.title;if(typeof id!=='string'||typeof title!=='string')return null;return{id,title,price:(bid+ask)/2,color:COLORS[i%COLORS.length],subtitle:'接口 YES 报价',change:0};});if(outcomes.some(o=>!o)||outcomes.length>12)return null;const id=raw.ticker||raw.eventTicker;if(typeof id!=='string')return null;return{id:`dflow-${id}`,mode:'live',category:'实时',icon:'◈',title:raw.title,shortTitle:raw.title,description:typeof raw.subTitle==='string'?raw.subTitle:'DFlow 原始事件结果列表。结算关系尚未核实，暂不生成组合试算。',closes:'以原始市场规则为准',exclusive:false,exhaustive:false,source:'DFlow',outcomes};}
+async function loadRealMarkets(force=false){
+  if(refreshing||(!liveMode&&!force))return;
+  refreshing=true;
+  try{const incoming=await fetchRealEvents();const selected=event?.id;events=incoming;liveMode=true;feedError='';lastFetched=incoming[0].fetchedAt;const same=incoming.find(e=>e.id===selected);if(same){event=same;if(!event.outcomes.some(o=>o.id===outcomeId))outcomeId=event.outcomes[0].id;renderEventList();renderEvent();}else selectEvent(incoming[0].id);$('#no-events').classList.add('hidden');}
+  catch(e){feedError=e.message;renderHeader();if(!events.length){$('#workspace-content').classList.add('hidden');$('#no-events').classList.remove('hidden');$('#no-events').textContent='真实行情读取失败：'+e.message+'。可点“数据来源”重试；不会自动填入演示数据。';}else toast('行情刷新失败，保留上次数据：'+e.message);}
+  finally{refreshing=false;}
+}
+function renderLiveChart(){
+  $('#market-chart').onpointermove=null;$('#market-chart').onpointerleave=null;
+  const captured=event,key=`${event.id}/${range}`,token=++chartRequest,cached=historyCache.get(key);
+  $('#chart-caption').textContent='Kalshi 历史成交价 · 不做插值补齐';
+  const draw=series=>{
+    if(token!==chartRequest||event.id!==captured.id||event.mode!=='live')return;
+    const actual=series.filter(s=>s.points.length>1);
+    if(!actual.length){$('#market-chart').innerHTML='<div class="empty" style="border:0;padding:40px 16px"><h3>当前区间暂无可用成交历史</h3><p>下方仍显示公开买卖报价，不绘制生成曲线。</p></div>';return;}
+    const end=Math.floor(Date.now()/1000),span=range==='1H'?3600:range==='7D'?604800:86400,start=end-span,W=700,H=208,L=32,R=38,T=12,B=26,x=t=>L+(t-start)/span*(W-L-R),y=p=>T+(1-p)*(H-T-B);
+    const grid=[0,.25,.5,.75,1].map(v=>`<line class="chart-grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/><text class="chart-label" x="${W-R+6}" y="${y(v)+3}">${Math.round(v*100)}%</text>`).join('');
+    const paths=actual.map(s=>{const o=captured.outcomes.find(o=>o.id===s.id);return `<path class="chart-line" stroke="${o.color}" d="${s.points.filter(p=>p.time>=start&&p.time<=end).map((p,i)=>`${i?'L':'M'}${x(p.time).toFixed(1)},${y(p.price).toFixed(1)}`).join(' ')}"/>`;}).join('');
+    const times=[0,.5,1].map(v=>`<text class="chart-label" x="${L+v*(W-L-R)}" y="${H-2}" text-anchor="${v===0?'start':v===1?'end':'middle'}">${esc(new Date((start+span*v)*1000).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}))}</text>`).join('');
+    $('#market-chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Kalshi 真实历史成交价">${grid}${paths}${times}</svg>`;
+    $('#chart-caption').textContent=`Kalshi 成交历史 · ${actual.length}/${captured.outcomes.length} 个结果有数据 · 右侧为美元公开报价`;
+    $('#market-chart').onpointermove=null;$('#market-chart').onpointerleave=null;
+  };
+  if(cached&&Date.now()-cached.at<120000){draw(cached.series);return;}
+  $('#market-chart').innerHTML='<div class="empty" style="border:0;padding:48px 16px">正在读取真实成交历史…</div>';
+  fetchRealHistory(captured,range).then(results=>{const series=results.filter(r=>r.status==='fulfilled').map(r=>r.value);historyCache.set(key,{at:Date.now(),series});draw(series);}).catch(()=>draw([]));
+}
+function showWallet(){
+  const w=getWalletState();
+  showModal('Phantom · Solana Devnet',`<div class="network-banner">Solana Devnet · 测试网络</div><p>连接 Phantom 只获取公开地址；余额来自 Solana Devnet RPC。不会请求私钥、签名或转账。</p><div id="wallet-state"></div><div id="wallet-error" class="inline-error"></div><div class="settings-list"><button class="button primary" id="connect-phantom">${w.connected?'重新连接 Phantom':'连接 Phantom'}</button><label class="field-label" for="watch-address">或观察公开地址（不代表已连接钱包）</label><input class="wallet-address-input" id="watch-address" placeholder="Solana 公开地址" value="${esc(w.address||'')}" autocomplete="off" autocapitalize="none" spellcheck="false"><button class="button ghost" id="watch-wallet">查询 Devnet 余额</button><button class="button ghost" id="wallet-refresh">刷新余额</button><button class="button ghost" id="wallet-disconnect">${w.connected?'断开钱包':'清除观察地址'}</button></div><p style="font-size:12px;margin-top:18px">模拟器内通常没有 Phantom；可先观察地址。真正连接需在已安装 Phantom 的 iPhone 或 Chrome 扩展中授权。</p>`);
+  updateWalletUI();
+  $('#connect-phantom').onclick=async()=>{const b=$('#connect-phantom');b.disabled=true;try{await connectPhantom();updateWalletUI();}catch(e){$('#wallet-error').textContent=e.message;}finally{b.disabled=false;}};
+  $('#watch-wallet').onclick=async()=>{const b=$('#watch-wallet');b.disabled=true;try{await observeWallet($('#watch-address').value);updateWalletUI();}catch(e){$('#wallet-error').textContent=e.message;}finally{b.disabled=false;}};
+  $('#wallet-refresh').onclick=async()=>{try{await refreshWalletBalance();updateWalletUI();}catch(e){$('#wallet-error').textContent=e.message;}};
+  $('#wallet-disconnect').onclick=async()=>{await disconnectWallet();$('#watch-address').value='';updateWalletUI();};
+}
+function updateWalletUI(){
+  const w=getWalletState();$('#wallet-button').textContent=w.address?`${w.connected?'Phantom':'观察'} · ${w.address.slice(0,4)}…${w.address.slice(-4)}`:'Phantom · Devnet';
+  if(!$('#wallet-state'))return;
+  $('#wallet-state').innerHTML=w.address?`<div class="wallet-card"><strong>${w.connected?'Phantom 已授权连接':'仅观察地址 · 未授权连接'}</strong><code>${esc(w.address)}</code><div class="wallet-balance">${w.balance===null?(w.error?'查询失败':'读取中…'):fmt(Number(BigInt(w.balance))/1e9,6)+' SOL'}</div><small>Devnet ${w.slot?'· slot '+esc(w.slot):''}${w.checkedAt?' · '+new Date(w.checkedAt).toLocaleTimeString('zh-CN',{hour12:false}):''}</small><a href="https://explorer.solana.com/address/${encodeURIComponent(w.address)}?cluster=devnet" target="_blank" rel="noopener noreferrer">在 Solana Explorer 查看</a></div>`:'<div class="data-status">尚未连接，也没有观察地址。</div>';
+  if(w.error)$('#wallet-error').textContent=w.error;
+}
+$('#wallet-button').onclick=showWallet;window.addEventListener('parallel-wallet',updateWalletUI);
+window.addEventListener('parallel-watch-request',e=>{showWallet();$('#watch-address').value=e.detail.address;});
 
 window.addEventListener('storage',e=>{if(e.key===KEY){try{const next=JSON.parse(e.newValue);if(validateAccount(next)){account=next;renderEvent();if(page==='positions')renderPositions();if(page==='history')renderHistory();if($('#modal').open)$('#modal').close();toast('模拟账户已与另一个标签页同步');}}catch{}}});
-renderEventList();renderEvent();navigate(['workspace','positions','history'].includes(location.hash.slice(1))?location.hash.slice(1):'workspace');
+$('#workspace-content').classList.add('hidden');$('#example-button').classList.add('hidden');$('#no-events').classList.remove('hidden');$('#no-events').textContent='正在读取 Kalshi 真实事件与报价…';
+renderEventList();renderHeader();navigate(['workspace','positions','history'].includes(location.hash.slice(1))?location.hash.slice(1):'workspace');
 if(storageIssue)toast(storageIssue);
+
+await initializeWallet();
+void loadRealMarkets();
+setInterval(()=>{if(liveMode&&document.visibilityState==='visible')void loadRealMarkets();},30000);
+document.addEventListener('visibilitychange',()=>{if(liveMode&&document.visibilityState==='visible')void loadRealMarkets();});

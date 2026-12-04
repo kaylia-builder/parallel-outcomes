@@ -1,7 +1,7 @@
 import { build } from 'esbuild';
 await build({
-  entryPoints: ['src/native.js'],
-  outfile: 'dist/native.js',
+  entryPoints: ['src/native.js','src/live.js','src/wallet.js'],
+  outdir: 'dist',
   bundle: true,
   format: 'esm',
   platform: 'browser',

@@ -58,10 +58,12 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App \
 
 本机已通过 9 项逻辑测试、JS 构建、语法检查、iOS 资源同步和 plist / Xcode 工程文件格式检查。
 
-本机没有完整 Xcode，仅安装 Command Line Tools，因此改用 GitHub 官方 Xcode 27 runner 进行原生编译。
+初次构建时本机没有完整 Xcode，因此使用 GitHub 官方 Xcode 27 runner 进行原生编译。现在本机已安装 Xcode 27.2 和 iOS 27.2 Simulator。
 
 **云端模拟器编译已成功**：[构建记录](https://github.com/kaylia-builder/parallel-outcomes/actions/runs/47182696679)，源码提交 `7d8bafad6846d65939dd62813bafdcded6a937f8`。该 run 包含名为 `Parallel-Outcomes-iOS-Simulator` 的构建产物，内部 ZIP 为未签名的 `App.app`，用于 iPhone 模拟器，不能直接安装到真实 iPhone。
 
-尚未进行模拟器启动、真机插件验证、Apple 签名、TestFlight 分发或商店提交。不能将编译通过或浏览器手机尺寸预览当作已运行 iOS 应用。
+现已在本机编译并实际启动 iPhone 18 Pro / iOS 27.2 模拟器，验证 Kalshi 公开事件加载及原生 Devnet 余额查询。尚未完成 Phantom 真机授权往返、Apple 签名、TestFlight 分发或商店提交。
 
-交易能力与网页版一致：只有本机模拟成交，真实行情接口未完成验证，没有真实钱包或真实下单。
+更新后的默认首页已接入 Kalshi 真实事件、报价和成交历史，并在本机 iPhone 模拟器内实际加载。Devnet 余额可通过公开地址观察或 Phantom 授权地址读取。
+
+已实现 Phantom iOS 加密深链接与桌面 Wallet Standard 连接入口。模拟器没有 Phantom 时提示需要真机或桌面扩展；真正的 Phantom 授权往返仍需用户在已安装钱包的环境里确认。没有请求签名、转账或真实下单。

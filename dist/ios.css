@@ -21,6 +21,15 @@ body { overscroll-behavior-y:none; }
 html[data-platform="ios"] { font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
 html[data-platform="ios"] body { -webkit-touch-callout:none; }
 html[data-platform="ios"] button,html[data-platform="ios"] a { touch-action:manipulation; }
+.source-meta{font-size:10px;color:var(--muted);line-height:1.8;padding-top:12px;border-top:1px solid var(--line)}
+.live-mode .side-tabs,.live-mode .field-label,.live-mode .amount-field,.live-mode .amount-presets,.live-mode .balance-line{display:none}
+.live-mode .quote-details{margin-top:0;padding-top:0;border-top:0}
+.live-position-note{grid-column:1/-1;padding:24px;background:#f1f6f2;border:1px solid var(--line);border-radius:5px;font-size:14px;line-height:1.8;color:var(--muted)}
+.network-banner{padding:10px 14px;border:1px solid #b9d6cb;background:#ebf6ee;color:#176452;font-size:12px;border-radius:5px;margin-bottom:16px}
+.wallet-address-input{width:100%;padding:12px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:4px;color:var(--ink);background:#fff}
+.wallet-card{border:1px solid var(--line);padding:18px;border-radius:5px;margin-bottom:18px;background:#f6faf7}
+.wallet-card>strong{display:block;font-size:13px;color:var(--p-accent)}.wallet-card code{display:block;overflow-wrap:anywhere;font-family:var(--font-mono);font-size:12px;margin-top:10px;user-select:all}.wallet-balance{font-family:var(--font-mono);font-size:26px;margin:16px 0 8px}.wallet-card small{display:block;font-size:10px;color:var(--muted)}.wallet-card a{display:block;font-size:12px;margin-top:14px}
+@media(max-width:560px){.top-actions{flex-wrap:wrap}.account-chip{width:100%;justify-content:flex-end;border:0}.live-mode .order-inner{display:block}.live-mode .quote-details{margin-top:18px}.live-mode .order-outcome{margin-bottom:18px}.live-position-note{padding:16px;font-size:12px}.wallet-address-input{font-size:16px}}
 html[data-platform="ios"] .topbar { position:sticky;top:0;z-index:10;background:#fdfefd; }
 @media(min-width:561px) {
   html[data-platform="ios"] .sidebar { padding-top:calc(32px + env(safe-area-inset-top,0px));padding-bottom:env(safe-area-inset-bottom,0px); }

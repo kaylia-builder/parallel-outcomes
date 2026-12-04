@@ -55,5 +55,20 @@
 		<string>zh_CN</string>
 		<string>en</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.kayliabuilder.paralleloutcomes</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>paralleloutcomes</string>
+			</array>
+		</dict>
+	</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>phantom</string>
+	</array>
 </dict>
 </plist>

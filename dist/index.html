@@ -17,7 +17,7 @@
   <a class="brand" href="#workspace" aria-label="平行首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8h7l7 8h6M6 24h7l7-8M6 16h20"/></svg><span>平行<span class="brand-en">Parallel</span></span></a>
   <div class="nav-label">交易工作台</div>
   <nav aria-label="主导航">
-    <button data-page="workspace" class="nav-item active"><span>◈</span>多结果市场<span class="nav-count">3</span></button>
+    <button data-page="workspace" class="nav-item active"><span>◈</span>多结果市场<span class="nav-count">0</span></button>
     <button data-page="positions" class="nav-item"><span>▤</span>我的仓位<span id="position-count" class="nav-count">0</span></button>
     <button data-page="history" class="nav-item"><span>◷</span>交易记录</button>
   </nav>
@@ -25,14 +25,14 @@
   <div class="side-bottom"><span class="network-dot"></span>为 Solana 预测市场而做<button id="settings-button" aria-label="打开数据与设置">⚙</button></div>
 </aside>
 <div class="app-shell">
-  <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <strong id="page-label">多结果市场</strong></div><div class="top-actions"><span class="mode-badge">模拟交易</span><button id="data-button" class="button ghost compact">市场数据</button><div class="account-chip"><span>虚拟余额</span><strong id="cash-label">1,000.00</strong><span class="currency">USDC</span></div></div></header>
+  <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <strong id="page-label">多结果市场</strong></div><div class="top-actions"><span class="mode-badge">正在读取行情</span><button id="data-button" class="button ghost compact">数据来源</button><button id="wallet-button" class="button ghost compact">Phantom · Devnet</button><div class="account-chip hidden"><span>演示账户</span><strong id="cash-label">1,000.00</strong><span class="currency">虚拟 USDC</span></div></div></header>
   <main id="main" tabindex="-1">
     <section id="workspace-page" data-enter>
-      <div class="page-heading"><div><div class="eyebrow">事件视角 / Event view</div><h1>看见每一种可能。</h1><p>比较多个结果，让每笔交易的去向更清楚。</p></div><button id="example-button" class="button ghost">载入示例组合</button></div>
+      <div class="page-heading"><div><div class="eyebrow">事件视角 / Event view</div><h1>看见每一种可能。</h1><p>比较多个结果，让每笔交易的去向更清楚。</p></div><button id="example-button" class="button ghost hidden">载入示例组合</button></div>
       <div class="market-toolbar"><div class="category-tabs" role="group" aria-label="市场分类"><button class="active" data-category="全部">全部市场</button><button data-category="宏观">宏观</button><button data-category="加密">加密</button><button data-category="科技">科技</button></div><label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="搜索事件…" aria-label="搜索事件"></label></div>
       <div id="event-list" class="event-list"></div>
       <div id="no-events" class="empty hidden">没有匹配的事件。试试其他关键词或分类。</div>
-      <div id="workspace-content">
+      <div id="workspace-content" class="hidden">
       <div class="event-header"><div><div class="event-meta"><span id="event-category" class="tag">宏观</span><span id="event-source">演示事件 · 非真实市场</span><span class="separator">/</span><span id="event-close">演示结算日</span></div><h2 id="event-title"></h2><p id="event-description"></p></div><button id="rules-button" class="button ghost compact">结算规则 <span>↗</span></button></div>
       <div class="workspace-grid">
         <div class="market-column">

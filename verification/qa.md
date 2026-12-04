@@ -22,3 +22,14 @@
 - 浏览器回归：升级原生桥接代码后，已有 947.28 模拟余额与三条交易记录保持不变；393px 视口无横向页面溢出，搜索字体 16px，控制台无脚本错误。
 - GitHub Xcode 27 runner 编译成功，生成未签名 iOS 模拟器 App 并上传构建产物：[run 47182696679](https://github.com/kaylia-builder/parallel-outcomes/actions/runs/47182696679)。对应提交 7d8bafad6846d65939dd62813bafdcded6a937f8。
 - 尚未在模拟器或真机启动、验证原生插件或进行 Apple 签名，不将编译成功报告为真机验收通过。
+
+## 真实行情与 Devnet 钱包更新
+
+- Kalshi 官方公开 API 返回真实开放的 FOMC 决议事件。五个结果保留全部原始合约标识、规则、美元买卖报价；当前展示九个开放事件。
+- 浏览器真实成交历史 5/5 结果均有返回，非生成曲线。无效报价或缺失结果不补造。
+- 用户提供公开地址在网页与 iPhone 模拟器中均成功查询 Devnet，结果为 0 SOL；界面标记仅观察未授权。
+- 原生 RPC 使用 CapacitorHttp，绕开 WebView 跨源 fetch 的兼容问题；响应状态与数值经过验证。
+- 原生重启恢复公开观察地址，重新读取余额；没有把恢复地址视为 Phantom 授权。
+- 模拟器内未安装 Phantom，点击连接时显示明确提示，没有伪造连接状态。真实 Phantom 授权往返需要已安装钱包的真机或 Chrome，尚未验收。
+- 本地 Xcode 27.2 build succeeded，iPhone 18 Pro / iOS 27.2 实际运行，真实行情已显示。13/13 逻辑与持久化测试通过。
+- 当前版本没有签名、转账或真实下单，Devnet 钱包不能交易 Kalshi 行情对应的合约。
