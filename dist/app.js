@@ -3,6 +3,7 @@ import { fetchRealEvents, fetchRealHistory } from './live.js';
 import { initializeWallet, connectPhantom, observeWallet, refreshWalletBalance, getWalletState, disconnectWallet } from './wallet.js';
 import { FEE_RATE, freshAccount, quoteBuy, quoteSell, buy, sell, scenarios, validateAccount, money } from './engine.js';
 import { isNative, initializeNative, loadStoredAccount, storeAccount, exportDocument } from './native.js';
+import { calculatePlan } from './plan-engine.js';
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -20,6 +21,8 @@ let events = [];
 let liveMode = true, feedError = '', lastFetched = null, refreshing = false;
 let chartRequest = 0;
 const historyCache = new Map();
+const plans=new Map();
+let planEditorEvent=null,planResult=null;
 let event = EVENTS[0];
 let outcomeId = event.outcomes[1].id;
 let category = '全部', query = '', page = 'workspace', range = '24H', side = 'buy';
@@ -94,6 +97,15 @@ function renderEvent() {
   $('#outcomes-count').textContent=event.outcomes.length;
   $('#relationship-label').textContent=event.exclusive&&event.exhaustive?'互斥 · 覆盖完整':'结果关系待核实';
   $('#example-button').disabled=event.mode!=='demo';
+  $('#live-plan-panel').classList.toggle('hidden',event.mode!=='live');
+  if(event.mode==='live'){
+    $('#live-plan-panel').after($('#scenario-section'));
+    renderPlanEditor();
+  }else{
+    $('.workspace-grid').after($('#scenario-section'));
+    $('#scenario-section .scenario-note p').textContent='按持有至结算计算：该结局兑付 − 该事件全部持仓成本（含买入模拟费用）。拟卖出时计入本笔预计净回款；不含其他事件与历史已实现盈亏。';
+    $('#scenario-section .scenario-toggle').classList.remove('hidden');
+  }
   renderChart(); renderOutcomes(); renderOrder();
 }
 function renderOutcomes() {
@@ -180,8 +192,7 @@ function updateQuote() {
 }
 function renderScenarios() {
   if(event.mode==='live'){
-    $('#scenario-summary').innerHTML='<span>Kalshi 真实市场行情；Phantom Devnet 钱包单独连接。</span>';
-    $('#scenario-cards').innerHTML='<div class="live-position-note">尚未接入 Kalshi 持仓，因此不生成你的组合盈亏。连接 Devnet 钱包后，可查看真实测试 SOL 余额。</div>';return;
+    renderPlanResults();return;
   }
   if(!event.exclusive||!event.exhaustive) {
     $('#scenario-summary').innerHTML='<span>当前事件的互斥性或覆盖范围未经核实。</span>';
@@ -192,6 +203,43 @@ function renderScenarios() {
   $('#scenario-summary').innerHTML=`<span>当前持仓成本<strong>$${fmt(cost)}</strong></span><span>试算净投入<strong>$${fmt(net)}</strong></span><span>最差结局<strong class="${tone(Math.min(...values))}">${usd(Math.min(...values))}</strong></span>`;
   $('#scenario-cards').innerHTML=rows.map(r=>`<div class="scenario-card"><div><span class="scenario-name"><span class="color-dot" style="background:${r.color}"></span>${esc(r.title)}</span><span class="scenario-probability">${pct(r.price)}</span></div><div class="scenario-pnl ${tone(r.projectedPnl)}">${usd(r.projectedPnl)}</div><div class="scenario-current"><span>${draft?'交易后预计盈亏':'当前预计盈亏'}</span><span>当前 ${usd(r.pnl)}</span></div><div class="scenario-bar"><span style="background:${r.projectedPnl>=0?'#74ad95':'#d4a18d'};left:${r.projectedPnl<0?50-Math.abs(r.projectedPnl)/max*48:50}%;width:${Math.abs(r.projectedPnl)/max*48}%"></span></div><div class="scenario-current"><span>结算预计兑付</span><span class="mono">$${fmt(r.projectedPayout)}</span></div></div>`).join('');
 }
+function currentPlan(){if(!plans.has(event.id))plans.set(event.id,{quantities:{},fee:''});return plans.get(event.id);}
+function renderPlanEditor(){
+  const plan=currentPlan();
+  // Preserve focus and unfinished input while a background quote refresh arrives.
+  const signature=event.id+'/'+event.outcomes.map(o=>o.id).join('/');
+  if(planEditorEvent!==signature){
+    planEditorEvent=signature;
+    $('#plan-editor').innerHTML=event.outcomes.map((o,i)=>`<tr><td><div class="outcome-name"><span class="color-dot" style="background:${o.color}"></span><strong>${esc(o.title)}</strong></div></td><td class="mono" data-plan-price="${i}"></td><td><input class="plan-quantity" type="number" min="0" max="1000000" step="0.0001" inputmode="decimal" aria-label="${esc(o.title)} 计划份额" data-plan-outcome="${esc(o.id)}" value="${esc(plan.quantities[o.id]??'')}" placeholder="0"></td><td class="mono" data-plan-cost="${i}">—</td></tr>`).join('');
+    $('#plan-fee').value=plan.fee;
+  }
+  event.outcomes.forEach((o,i)=>{$(`[data-plan-price="${i}"]`).textContent=typeof o.ask==='number'?`$${fmt(o.ask,4)}`:'报价缺失';});
+  $('#plan-asof').textContent='引用报价：'+new Date(event.fetchedAt).toLocaleTimeString('zh-CN',{hour12:false});
+}
+$('#plan-editor').addEventListener('input',e=>{const input=e.target.closest('[data-plan-outcome]');if(!input||event.mode!=='live')return;currentPlan().quantities[input.dataset.planOutcome]=input.validity.badInput?'invalid':input.value;renderPlanResults();});
+$('#plan-fee').addEventListener('input',()=>{if(event.mode!=='live')return;currentPlan().fee=$('#plan-fee').validity.badInput?'invalid':$('#plan-fee').value;renderPlanResults();});
+$('#clear-plan').onclick=()=>{plans.set(event.id,{quantities:{},fee:''});planEditorEvent=null;renderPlanEditor();renderPlanResults();};
+function renderPlanResults(){
+  if(event.mode!=='live')return;
+  const plan=currentPlan();
+  $('#scenario-section .scenario-toggle').classList.add('hidden');
+  $('#scenario-section .scenario-note p').textContent='这是计划组合，非实际持仓。按每份胜出 YES 兑付 1 USD 计算；全部指示买入成本在每个结局下都扣除。未验证深度及滑点；费用留空时不计入盈亏，填写时仅扣除你手动预留的金额。';
+  try{planResult=calculatePlan(event,plan.quantities,plan.fee);}
+  catch(e){planResult=null;$('#plan-error').textContent=e.message;$('#review-plan').disabled=true;$('#scenario-summary').innerHTML='<span>输入或报价待修正，暂停计算。</span>';$('#scenario-cards').innerHTML='<div class="live-position-note">无法可靠试算。请修正上方输入或等待完整报价，不会用 0 补造结果。</div>';event.outcomes.forEach((o,i)=>{$(`[data-plan-cost="${i}"]`).textContent='—';});return;}
+  const p=planResult;$('#plan-error').textContent='';$('#review-plan').disabled=p.activeCount===0;
+  p.legs.forEach((l,i)=>{$(`[data-plan-cost="${i}"]`).textContent=l.qty?`$${fmt(l.cost,4)}`:'—';});
+  if(!p.activeCount){$('#scenario-summary').innerHTML='<span>还没有计划份额。填写上方任意两个结果，即可比较不同结局。</span>';$('#scenario-cards').innerHTML='<div class="live-position-note">试算只使用当前公开卖价，不会扣除钱包余额，也不会创建订单。</div>';return;}
+  const qualifier=p.feeKnown?'已扣手动预留，未计滑点':'未含费用及滑点';
+  $('#scenario-summary').innerHTML=`<span>计划结果<strong>${p.activeCount} 个</strong></span><span>指示买入成本<strong>$${fmt(p.baseCost,4)}</strong></span><span>${p.feeKnown?'手动预留费用':'费用'}<strong>${p.feeKnown?'$'+fmt(p.reserve):'未知 · 未计入'}</strong></span><span>最差情景<strong class="${tone(p.worst)}">${usd(p.worst)}</strong></span>`;
+  const max=Math.max(...p.rows.map(r=>Math.abs(r.pnl)),1);
+  $('#scenario-cards').innerHTML=p.rows.map(r=>`<div class="scenario-card"><div><span class="scenario-name"><span class="color-dot" style="background:${r.color}"></span>${esc(r.title)}</span><span class="scenario-probability">参考卖价 ${pct(r.ask)}</span></div><div class="scenario-pnl ${tone(r.pnl)}">${usd(r.pnl)}</div><div class="scenario-current"><span>指示盈亏</span><span>${qualifier}</span></div><div class="scenario-bar"><span style="background:${r.pnl>=0?'#74ad95':'#d4a18d'};left:${r.pnl<0?50-Math.abs(r.pnl)/max*48:50}%;width:${Math.abs(r.pnl)/max*48}%"></span></div><div class="scenario-current"><span>该结局兑付</span><span class="mono">$${fmt(r.payout,4)}</span></div></div>`).join('');
+}
+$('#review-plan').onclick=()=>{
+  renderPlanResults();if(!planResult||!planResult.activeCount)return;
+  const p=structuredClone(planResult),snapshot={version:1,type:'indicative-plan',eventId:event.id,eventTitle:event.title,source:event.source,quoteFetchedAt:event.fetchedAt,priceBasis:'公开最优卖价，深度未知',actualFeesKnown:false,manualFeeReserve:p.reserve,legs:p.legs.filter(l=>l.qty>0),baseCost:p.baseCost,scenarios:p.rows.map(r=>({outcome:r.title,payout:r.payout,indicativePnl:r.pnl})),execution:false};
+  showModal('多结果计划摘要',`<p><strong>${esc(event.title)}</strong></p><div class="review-rows">${p.legs.filter(l=>l.qty>0).map(l=>`<div class="quote-row"><span>${esc(l.title)} · ${fmt(l.qty,4)} 份</span><strong>$${fmt(l.cost,4)}</strong></div>`).join('')}<div class="quote-row total"><span>按卖价计算的指示成本</span><strong>$${fmt(p.baseCost,4)}</strong></div><div class="quote-row"><span>手动预留费用</span><strong>${p.feeKnown?'$'+fmt(p.reserve):'未填写，费用未计入'}</strong></div></div><div class="review-scenarios">${p.rows.map(r=>`<div><span>${esc(r.title)}</span><strong class="mono ${tone(r.pnl)}">${usd(r.pnl)}</strong></div>`).join('')}</div><p style="font-size:12px;margin:18px 0 0">引用 ${esc(new Date(event.fetchedAt).toLocaleString('zh-CN',{hour12:false}))} 抓取的公开卖价。深度、实际费用及滑点未确认，以上不是可成交报价；没有签名或下单。</p>`,`<button class="button ghost" id="adjust-plan">继续调整</button><button class="button primary" id="export-plan">导出计划 JSON</button>`);
+  $('#adjust-plan').onclick=()=>$('#modal').close();$('#export-plan').onclick=()=>void download(JSON.stringify(snapshot,null,2),'parallel-plan.json','application/json');
+};
 $('#preview-button').onclick=()=>{
   updateQuote();if(quoteError||!currentQuote)return;
   const quote=structuredClone(currentQuote), selected=event.outcomes.find(o=>o.id===outcomeId), selectedEvent=event, selectedId=outcomeId, selectedSide=side, budget=Number($('#amount-input').value);

@@ -34,6 +34,14 @@
       <div id="no-events" class="empty hidden">没有匹配的事件。试试其他关键词或分类。</div>
       <div id="workspace-content" class="hidden">
       <div class="event-header"><div><div class="event-meta"><span id="event-category" class="tag">宏观</span><span id="event-source">演示事件 · 非真实市场</span><span class="separator">/</span><span id="event-close">演示结算日</span></div><h2 id="event-title"></h2><p id="event-description"></p></div><button id="rules-button" class="button ghost compact">结算规则 <span>↗</span></button></div>
+      <section class="panel live-plan-panel hidden" id="live-plan-panel" aria-label="多结果组合试算">
+        <div class="panel-heading"><div><div class="eyebrow">计划组合 · 不会下单</div><h3>把几个结果放进同一个计划</h3></div><button id="clear-plan" class="button ghost compact">清空计划</button></div>
+        <p class="plan-intro">填入计划买入的 YES 份额，比较同一组合在每种结局下的兑付和盈亏。</p>
+        <div class="table-scroll"><table class="plan-table"><thead><tr><th>结果</th><th>参考卖价</th><th>计划买入份额</th><th>指示成本</th></tr></thead><tbody id="plan-editor"></tbody></table></div>
+        <div class="plan-controls"><label for="plan-fee">手动预留费用（USD，可留空）<input id="plan-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="未知，未计入"></label><div><span id="plan-asof" class="muted"></span><button id="review-plan" class="button primary">查看组合摘要</button></div></div>
+        <div id="plan-error" class="inline-error" role="alert"></div>
+        <div class="plan-warning">按公开最优卖价试算，未读取完整卖盘深度。实际费用、滑点和是否能按该价成交均未确认。</div>
+      </section>
       <div class="workspace-grid">
         <div class="market-column">
           <section class="panel chart-panel" aria-label="结果价格对比"><div class="panel-heading"><h3>市场走向</h3><div class="range-tabs" role="group" aria-label="图表时间范围"><button data-range="1H">1小时</button><button data-range="24H" class="active">24小时</button><button data-range="7D">7天</button></div></div><div id="chart-legend" class="chart-legend"></div><div id="market-chart" class="chart-wrap"></div><div class="chart-foot"><span id="chart-caption">演示价格轨迹</span><span>单份兑付 1 USDC</span></div></section>
