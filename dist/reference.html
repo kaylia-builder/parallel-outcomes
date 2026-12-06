@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="sharp">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="page-type" content="software"><meta name="site-kind" content="software">
+  <title>平行 · 多结果交易工作台</title><meta name="description" content="在同一张工作台比较事件的多个结果，试算组合盈亏并完成模拟交易。">
+  <meta name="theme-color" content="#06525c"><meta property="og:title" content="平行 · 多结果交易工作台"><meta property="og:description" content="每一个结果，都看清仓位的去向。">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ios.css">
+</head>
+<body>
+<!-- software; palette teal-on-paper / Onest + JetBrains Mono; application workspace, no marketing hero. -->
+<a href="#main" class="skip">跳至工作台</a>
+<aside class="sidebar">
+  <a class="brand" href="#workspace" aria-label="平行首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8h7l7 8h6M6 24h7l7-8M6 16h20"/></svg><span>平行<span class="brand-en">Parallel</span></span></a>
+  <div class="nav-label">交易工作台</div>
+  <nav aria-label="主导航">
+    <button data-page="workspace" class="nav-item active"><span>◈</span>多结果市场<span class="nav-count">0</span></button>
+    <button data-page="positions" class="nav-item"><span>▤</span>我的仓位<span id="position-count" class="nav-count">0</span></button>
+    <button data-page="history" class="nav-item"><span>◷</span>交易记录</button>
+  </nav>
+  <div class="sidebar-note"><span class="branch-icon">⌘</span><strong>同一事件，不同结局。</strong><p>看清每种结果下，<br>你的组合会发生什么。</p><button id="help-button" class="text-button">了解计算方式</button></div>
+  <div class="side-bottom"><span class="network-dot"></span>为 Solana 预测市场而做<button id="settings-button" aria-label="打开数据与设置">⚙</button></div>
+</aside>
+<div class="app-shell">
+  <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <strong id="page-label">多结果市场</strong></div><div class="top-actions"><a class="button ghost compact" href="index.html">Solana Devnet</a><span class="mode-badge">正在读取行情</span><button id="data-button" class="button ghost compact">数据来源</button><button id="wallet-button" class="button ghost compact">Phantom · Devnet</button><div class="account-chip hidden"><span>演示账户</span><strong id="cash-label">1,000.00</strong><span class="currency">虚拟 USDC</span></div></div></header>
+  <main id="main" tabindex="-1">
+    <section id="workspace-page" data-enter>
+      <div class="page-heading"><div><div class="eyebrow">事件视角 / Event view</div><h1>看见每一种可能。</h1><p>比较多个结果，让每笔交易的去向更清楚。</p></div><button id="example-button" class="button ghost hidden">载入示例组合</button></div>
+      <div class="market-toolbar"><div class="category-tabs" role="group" aria-label="市场分类"><button class="active" data-category="全部">全部市场</button><button data-category="宏观">宏观</button><button data-category="加密">加密</button><button data-category="科技">科技</button></div><label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="搜索事件…" aria-label="搜索事件"></label></div>
+      <div id="event-list" class="event-list"></div>
+      <div id="no-events" class="empty hidden">没有匹配的事件。试试其他关键词或分类。</div>
+      <div id="workspace-content" class="hidden">
+      <div class="event-header"><div><div class="event-meta"><span id="event-category" class="tag">宏观</span><span id="event-source">演示事件 · 非真实市场</span><span class="separator">/</span><span id="event-close">演示结算日</span></div><h2 id="event-title"></h2><p id="event-description"></p></div><button id="rules-button" class="button ghost compact">结算规则 <span>↗</span></button></div>
+      <section class="panel live-plan-panel hidden" id="live-plan-panel" aria-label="多结果组合试算">
+        <div class="panel-heading"><div><div class="eyebrow">计划组合 · 不会下单</div><h3>把几个结果放进同一个计划</h3></div><button id="clear-plan" class="button ghost compact">清空计划</button></div>
+        <p class="plan-intro">填入计划买入的 YES 份额，比较同一组合在每种结局下的兑付和盈亏。</p>
+        <div class="table-scroll"><table class="plan-table"><thead><tr><th>结果</th><th>参考卖价</th><th>计划买入份额</th><th>指示成本</th></tr></thead><tbody id="plan-editor"></tbody></table></div>
+        <div class="plan-controls"><label for="plan-fee">手动预留费用（USD，可留空）<input id="plan-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="未知，未计入"></label><div><span id="plan-asof" class="muted"></span><button id="review-plan" class="button primary">查看组合摘要</button></div></div>
+        <div id="plan-error" class="inline-error" role="alert"></div>
+        <div class="plan-warning">按公开最优卖价试算，未读取完整卖盘深度。实际费用、滑点和是否能按该价成交均未确认。</div>
+      </section>
+      <div class="workspace-grid">
+        <div class="market-column">
+          <section class="panel chart-panel" aria-label="结果价格对比"><div class="panel-heading"><h3>市场走向</h3><div class="range-tabs" role="group" aria-label="图表时间范围"><button data-range="1H">1小时</button><button data-range="24H" class="active">24小时</button><button data-range="7D">7天</button></div></div><div id="chart-legend" class="chart-legend"></div><div id="market-chart" class="chart-wrap"></div><div class="chart-foot"><span id="chart-caption">演示价格轨迹</span><span>单份兑付 1 USDC</span></div></section>
+          <section class="panel outcomes-panel"><div class="panel-heading"><h3>全部结果 <span id="outcomes-count" class="count-label">4</span></h3><span id="relationship-label" class="mutual-label">互斥 · 覆盖完整</span></div><div class="table-scroll"><table class="outcomes-table"><thead><tr><th>结果</th><th>市场价格</th><th>演示变化</th><th>我的份额</th><th></th></tr></thead><tbody id="outcomes-body"></tbody></table></div><div class="table-note">选择一个结果，在右侧试算交易后的整个组合。</div></section>
+        </div>
+        <aside class="panel order-panel" aria-label="交易试算"><div class="panel-heading"><h3>配置一笔交易</h3><span class="small-badge">模拟</span></div><div class="order-inner"><div class="order-outcome"><span id="selected-dot" class="color-dot"></span><div><span class="field-caption">当前结果</span><strong id="selected-title"></strong></div><strong id="selected-price" class="order-price"></strong></div><div class="side-tabs" role="group" aria-label="交易方向"><button id="buy-tab" class="active">买入 YES</button><button id="sell-tab">卖出持仓</button></div><label class="field-label" for="amount-input" id="amount-label">投入金额（含模拟费用）</label><div class="amount-field"><span id="amount-prefix">$</span><input id="amount-input" inputmode="decimal" type="number" min="1" step="1" value="100" aria-describedby="order-error"><span id="amount-unit">USDC</span></div><div id="amount-presets" class="amount-presets"><button data-amount="25">$25</button><button data-amount="50">$50</button><button data-amount="100">$100</button><button data-amount="250">$250</button></div><div class="balance-line"><span>可用模拟余额</span><span id="order-balance"></span></div><div class="quote-details" id="quote-details"></div><div id="order-error" class="inline-error" role="alert"></div><button id="preview-button" class="button primary full">预览组合变化</button><p class="order-disclaimer" id="order-disclaimer">使用虚拟 USDC，成交保存在此浏览器。<br>模拟盘口与费用不代表真实市场。</p></div></aside>
+      </div>
+      <section class="panel scenario-panel" id="scenario-section"><div class="panel-heading"><div><div class="eyebrow">你的平行未来</div><h3>每个结局，组合会怎样？</h3></div><div class="scenario-toggle"><span><i class="mini-line"></i>当前组合</span><span><i class="mini-line projected"></i>加入这笔交易</span></div></div><div id="scenario-summary" class="scenario-summary"></div><div id="scenario-cards" class="scenario-cards"></div><div class="scenario-note"><span>ⓘ</span><p>按持有至结算计算：该结局兑付 − 该事件全部持仓成本（含买入模拟费用）。拟卖出时计入本笔预计净回款；不含其他事件与历史已实现盈亏。</p></div></section>
+      </div>
+    </section>
+    <section id="positions-page" class="hidden"><div class="page-heading"><div><div class="eyebrow">Portfolio</div><h1>我的模拟仓位</h1><p>按事件查看仓位，继续比较不同结局。</p></div><button class="button ghost" data-action="export">导出账户数据</button></div><div id="portfolio-stats" class="portfolio-stats"></div><div id="positions-content"></div></section>
+    <section id="history-page" class="hidden"><div class="page-heading"><div><div class="eyebrow">Activity</div><h1>交易记录</h1><p>每笔模拟成交、费用与卖出盈亏都保留在这里。</p></div><button class="button ghost" data-action="csv">导出成交 CSV</button></div><div id="history-content" class="panel"></div></section>
+    <footer><span>平行 · 多结果交易工作台</span><span id="footer-state">演示模式 · 数据保存在本机</span><button id="footer-help" class="text-button">计算说明</button></footer>
+  </main>
+</div>
+<dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="app.js"></script>
+</body></html>

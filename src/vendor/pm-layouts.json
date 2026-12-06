@@ -1,0 +1,200 @@
+[
+  {
+    "name": "Market",
+    "discriminator": [
+      219,
+      190,
+      213,
+      55,
+      0,
+      227,
+      198,
+      154
+    ],
+    "fields": [
+      {
+        "name": "authority",
+        "type": "pubkey"
+      },
+      {
+        "name": "market_id",
+        "type": "u64"
+      },
+      {
+        "name": "collateral_mint",
+        "type": "pubkey"
+      },
+      {
+        "name": "yes_mint",
+        "type": "pubkey"
+      },
+      {
+        "name": "no_mint",
+        "type": "pubkey"
+      },
+      {
+        "name": "vault",
+        "type": "pubkey"
+      },
+      {
+        "name": "start_ts",
+        "type": "i64"
+      },
+      {
+        "name": "end_ts",
+        "type": "i64"
+      },
+      {
+        "name": "l_zero",
+        "type": "u128"
+      },
+      {
+        "name": "reserve_yes",
+        "type": "u128"
+      },
+      {
+        "name": "reserve_no",
+        "type": "u128"
+      },
+      {
+        "name": "last_accrual_ts",
+        "type": "i64"
+      },
+      {
+        "name": "cum_yes_per_share",
+        "type": "u128"
+      },
+      {
+        "name": "cum_no_per_share",
+        "type": "u128"
+      },
+      {
+        "name": "total_yes_distributed",
+        "type": "u64"
+      },
+      {
+        "name": "total_no_distributed",
+        "type": "u64"
+      },
+      {
+        "name": "total_lp_shares",
+        "type": "u128"
+      },
+      {
+        "name": "resolved",
+        "type": "bool"
+      },
+      {
+        "name": "winning_side",
+        "type": "u8"
+      },
+      {
+        "name": "bump",
+        "type": "u8"
+      },
+      {
+        "name": "name",
+        "type": {
+          "array": [
+            "u8",
+            64
+          ]
+        }
+      },
+      {
+        "name": "initial_price_bps",
+        "type": "u16"
+      },
+      {
+        "name": "group",
+        "type": "pubkey"
+      },
+      {
+        "name": "unclaimed_excess_yes",
+        "type": "u64"
+      },
+      {
+        "name": "unclaimed_excess_no",
+        "type": "u64"
+      }
+    ]
+  },
+  {
+    "name": "GroupMarket",
+    "discriminator": [
+      64,
+      120,
+      105,
+      242,
+      92,
+      182,
+      3,
+      113
+    ],
+    "fields": [
+      {
+        "name": "authority",
+        "type": "pubkey"
+      },
+      {
+        "name": "group_id",
+        "type": "u64"
+      },
+      {
+        "name": "start_ts",
+        "type": "i64"
+      },
+      {
+        "name": "end_ts",
+        "type": "i64"
+      },
+      {
+        "name": "leg_count",
+        "type": "u8"
+      },
+      {
+        "name": "legs",
+        "type": {
+          "array": [
+            "pubkey",
+            32
+          ]
+        }
+      },
+      {
+        "name": "resolved",
+        "type": "bool"
+      },
+      {
+        "name": "winning_leg",
+        "type": "u8"
+      },
+      {
+        "name": "bump",
+        "type": "u8"
+      },
+      {
+        "name": "name",
+        "type": {
+          "array": [
+            "u8",
+            64
+          ]
+        }
+      },
+      {
+        "name": "total_seeded_bps",
+        "type": "u32"
+      },
+      {
+        "name": "_reserved",
+        "type": {
+          "array": [
+            "u8",
+            28
+          ]
+        }
+      }
+    ]
+  }
+]

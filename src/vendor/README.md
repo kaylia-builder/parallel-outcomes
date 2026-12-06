@@ -1,0 +1,10 @@
+# PREDICT pm-AMM sources
+
+MIT-licensed upstream: https://github.com/sparkfun-labs/pm-amm
+
+- `pm-math.js`: dependency-free math chunk from npm `@pm-amm/sdk@0.2.0`, source-map trailer removed; no signing SDK included.
+- `pm-layouts.json`: Market and GroupMarket field schemas and discriminators extracted from that SDK's IDL. The deployed Market allocation is 443 bytes, including 14 trailing padding bytes; decoder accepts only a zero-filled tail.
+- `pm-helpers.ts`: https://predict-pm-amm.dev/helpers/pm-amm-helpers.ts, fetched 2026-12-07 Hong Kong time. Only the math import path is changed to `./pm-math.js`. Type-only imports are removed by the bundler. App uses `marketState` and `quoteSwap` only.
+- `PM-AMM-LICENSE.txt`: upstream MIT notice.
+
+We use Solana Kit's address validation and read-only Devnet JSON-RPC. We do not vendor or invoke upstream private-key, faucet, burner-wallet or signing examples. Model quotes use floating-point math, include protocol fees and accrued reserves, and require transaction simulation before any future execution integration. They are not guaranteed executable quotes.

@@ -1,63 +1,22 @@
 <!doctype html>
-<html lang="zh-CN" data-type="software" data-radius="sharp">
+<html lang="zh-CN" data-type="software">
 <head>
-  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="page-type" content="software"><meta name="site-kind" content="software">
-  <title>平行 · 多结果交易工作台</title><meta name="description" content="在同一张工作台比较事件的多个结果，试算组合盈亏并完成模拟交易。">
-  <meta name="theme-color" content="#06525c"><meta property="og:title" content="平行 · 多结果交易工作台"><meta property="og:description" content="每一个结果，都看清仓位的去向。">
-  <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="ios.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="page-type" content="software"><meta name="site-kind" content="software"><meta name="theme-color" content="#07545c">
+<title>平行 · Solana 多结果组合</title><meta name="description" content="读取 Solana Devnet 的 pm-AMM 多结果组，比较测试投入在每种结局下的兑付和盈亏。">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="stylesheet" href="solana.css">
 </head>
 <body>
-<!-- software; palette teal-on-paper / Onest + JetBrains Mono; application workspace, no marketing hero. -->
-<a href="#main" class="skip">跳至工作台</a>
-<aside class="sidebar">
-  <a class="brand" href="#workspace" aria-label="平行首页"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8h7l7 8h6M6 24h7l7-8M6 16h20"/></svg><span>平行<span class="brand-en">Parallel</span></span></a>
-  <div class="nav-label">交易工作台</div>
-  <nav aria-label="主导航">
-    <button data-page="workspace" class="nav-item active"><span>◈</span>多结果市场<span class="nav-count">0</span></button>
-    <button data-page="positions" class="nav-item"><span>▤</span>我的仓位<span id="position-count" class="nav-count">0</span></button>
-    <button data-page="history" class="nav-item"><span>◷</span>交易记录</button>
-  </nav>
-  <div class="sidebar-note"><span class="branch-icon">⌘</span><strong>同一事件，不同结局。</strong><p>看清每种结果下，<br>你的组合会发生什么。</p><button id="help-button" class="text-button">了解计算方式</button></div>
-  <div class="side-bottom"><span class="network-dot"></span>为 Solana 预测市场而做<button id="settings-button" aria-label="打开数据与设置">⚙</button></div>
-</aside>
-<div class="app-shell">
-  <header class="topbar"><div class="breadcrumb">工作台 <span>/</span> <strong id="page-label">多结果市场</strong></div><div class="top-actions"><span class="mode-badge">正在读取行情</span><button id="data-button" class="button ghost compact">数据来源</button><button id="wallet-button" class="button ghost compact">Phantom · Devnet</button><div class="account-chip hidden"><span>演示账户</span><strong id="cash-label">1,000.00</strong><span class="currency">虚拟 USDC</span></div></div></header>
-  <main id="main" tabindex="-1">
-    <section id="workspace-page" data-enter>
-      <div class="page-heading"><div><div class="eyebrow">事件视角 / Event view</div><h1>看见每一种可能。</h1><p>比较多个结果，让每笔交易的去向更清楚。</p></div><button id="example-button" class="button ghost hidden">载入示例组合</button></div>
-      <div class="market-toolbar"><div class="category-tabs" role="group" aria-label="市场分类"><button class="active" data-category="全部">全部市场</button><button data-category="宏观">宏观</button><button data-category="加密">加密</button><button data-category="科技">科技</button></div><label class="search-box"><span aria-hidden="true">⌕</span><input id="search-input" type="search" placeholder="搜索事件…" aria-label="搜索事件"></label></div>
-      <div id="event-list" class="event-list"></div>
-      <div id="no-events" class="empty hidden">没有匹配的事件。试试其他关键词或分类。</div>
-      <div id="workspace-content" class="hidden">
-      <div class="event-header"><div><div class="event-meta"><span id="event-category" class="tag">宏观</span><span id="event-source">演示事件 · 非真实市场</span><span class="separator">/</span><span id="event-close">演示结算日</span></div><h2 id="event-title"></h2><p id="event-description"></p></div><button id="rules-button" class="button ghost compact">结算规则 <span>↗</span></button></div>
-      <section class="panel live-plan-panel hidden" id="live-plan-panel" aria-label="多结果组合试算">
-        <div class="panel-heading"><div><div class="eyebrow">计划组合 · 不会下单</div><h3>把几个结果放进同一个计划</h3></div><button id="clear-plan" class="button ghost compact">清空计划</button></div>
-        <p class="plan-intro">填入计划买入的 YES 份额，比较同一组合在每种结局下的兑付和盈亏。</p>
-        <div class="table-scroll"><table class="plan-table"><thead><tr><th>结果</th><th>参考卖价</th><th>计划买入份额</th><th>指示成本</th></tr></thead><tbody id="plan-editor"></tbody></table></div>
-        <div class="plan-controls"><label for="plan-fee">手动预留费用（USD，可留空）<input id="plan-fee" type="number" min="0" step="0.01" inputmode="decimal" placeholder="未知，未计入"></label><div><span id="plan-asof" class="muted"></span><button id="review-plan" class="button primary">查看组合摘要</button></div></div>
-        <div id="plan-error" class="inline-error" role="alert"></div>
-        <div class="plan-warning">按公开最优卖价试算，未读取完整卖盘深度。实际费用、滑点和是否能按该价成交均未确认。</div>
-      </section>
-      <div class="workspace-grid">
-        <div class="market-column">
-          <section class="panel chart-panel" aria-label="结果价格对比"><div class="panel-heading"><h3>市场走向</h3><div class="range-tabs" role="group" aria-label="图表时间范围"><button data-range="1H">1小时</button><button data-range="24H" class="active">24小时</button><button data-range="7D">7天</button></div></div><div id="chart-legend" class="chart-legend"></div><div id="market-chart" class="chart-wrap"></div><div class="chart-foot"><span id="chart-caption">演示价格轨迹</span><span>单份兑付 1 USDC</span></div></section>
-          <section class="panel outcomes-panel"><div class="panel-heading"><h3>全部结果 <span id="outcomes-count" class="count-label">4</span></h3><span id="relationship-label" class="mutual-label">互斥 · 覆盖完整</span></div><div class="table-scroll"><table class="outcomes-table"><thead><tr><th>结果</th><th>市场价格</th><th>演示变化</th><th>我的份额</th><th></th></tr></thead><tbody id="outcomes-body"></tbody></table></div><div class="table-note">选择一个结果，在右侧试算交易后的整个组合。</div></section>
-        </div>
-        <aside class="panel order-panel" aria-label="交易试算"><div class="panel-heading"><h3>配置一笔交易</h3><span class="small-badge">模拟</span></div><div class="order-inner"><div class="order-outcome"><span id="selected-dot" class="color-dot"></span><div><span class="field-caption">当前结果</span><strong id="selected-title"></strong></div><strong id="selected-price" class="order-price"></strong></div><div class="side-tabs" role="group" aria-label="交易方向"><button id="buy-tab" class="active">买入 YES</button><button id="sell-tab">卖出持仓</button></div><label class="field-label" for="amount-input" id="amount-label">投入金额（含模拟费用）</label><div class="amount-field"><span id="amount-prefix">$</span><input id="amount-input" inputmode="decimal" type="number" min="1" step="1" value="100" aria-describedby="order-error"><span id="amount-unit">USDC</span></div><div id="amount-presets" class="amount-presets"><button data-amount="25">$25</button><button data-amount="50">$50</button><button data-amount="100">$100</button><button data-amount="250">$250</button></div><div class="balance-line"><span>可用模拟余额</span><span id="order-balance"></span></div><div class="quote-details" id="quote-details"></div><div id="order-error" class="inline-error" role="alert"></div><button id="preview-button" class="button primary full">预览组合变化</button><p class="order-disclaimer" id="order-disclaimer">使用虚拟 USDC，成交保存在此浏览器。<br>模拟盘口与费用不代表真实市场。</p></div></aside>
-      </div>
-      <section class="panel scenario-panel" id="scenario-section"><div class="panel-heading"><div><div class="eyebrow">你的平行未来</div><h3>每个结局，组合会怎样？</h3></div><div class="scenario-toggle"><span><i class="mini-line"></i>当前组合</span><span><i class="mini-line projected"></i>加入这笔交易</span></div></div><div id="scenario-summary" class="scenario-summary"></div><div id="scenario-cards" class="scenario-cards"></div><div class="scenario-note"><span>ⓘ</span><p>按持有至结算计算：该结局兑付 − 该事件全部持仓成本（含买入模拟费用）。拟卖出时计入本笔预计净回款；不含其他事件与历史已实现盈亏。</p></div></section>
-      </div>
-    </section>
-    <section id="positions-page" class="hidden"><div class="page-heading"><div><div class="eyebrow">Portfolio</div><h1>我的模拟仓位</h1><p>按事件查看仓位，继续比较不同结局。</p></div><button class="button ghost" data-action="export">导出账户数据</button></div><div id="portfolio-stats" class="portfolio-stats"></div><div id="positions-content"></div></section>
-    <section id="history-page" class="hidden"><div class="page-heading"><div><div class="eyebrow">Activity</div><h1>交易记录</h1><p>每笔模拟成交、费用与卖出盈亏都保留在这里。</p></div><button class="button ghost" data-action="csv">导出成交 CSV</button></div><div id="history-content" class="panel"></div></section>
-    <footer><span>平行 · 多结果交易工作台</span><span id="footer-state">演示模式 · 数据保存在本机</span><button id="footer-help" class="text-button">计算说明</button></footer>
-  </main>
-</div>
-<dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script type="module" src="app.js"></script>
-</body></html>
+<a href="#main" class="skip">跳至组合工作台</a>
+<header class="pm-top"><a class="pm-brand" href="index.html"><img src="icon.svg" width="32" height="32" alt="">平行 <small>Parallel Outcomes</small></a><nav aria-label="产品导航"><span class="pm-network">Solana Devnet</span><a href="reference.html">外部行情 / 演示</a></nav></header>
+<main id="main" class="pm-main">
+<section class="pm-intro"><div><p class="pm-eyebrow">同一事件，不同结局。</p><h1>投入之前，先看清每一种结果。</h1><p>把 Solana 上的多个结果放进同一个计划，比较总投入、预计份额和每种结局下的盈亏。</p></div><div class="pm-devnet-note"><strong>测试网络 · 无真实资金</strong><span>读取真实链上账户，使用 mUSDC 试算。<br>本工具不签名、不提交交易。</span></div></section>
+<section class="pm-selector" aria-label="选择链上结果组"><div class="pm-select-field"><label for="pm-group">选择一个多结果事件</label><select id="pm-group"><option>正在发现链上结果组…</option></select><span id="pm-count">通过 PREDICT pm-AMM 读取</span></div><button id="pm-refresh">刷新链上账户</button></section>
+<div id="pm-error" role="alert" class="pm-error"></div>
+<section class="pm-workspace" aria-label="Solana 组合试算"><div class="pm-editor-panel"><div class="pm-panel-head"><div><p class="pm-eyebrow">计划买入 YES</p><h2 id="pm-name">正在读取 Devnet…</h2><p id="pm-end"></p></div><button id="pm-clear" class="pm-subtle">清空</button></div><div id="pm-editor" class="pm-editor"><p>链上市场加载后，在每个结果填写 mUSDC 测试投入。</p></div><div class="pm-quote-note"><p id="pm-asof">尚未取得账户快照</p><p>预计份额按官方 pm-AMM 模型计算，包含 2% 协议费和曲线价格影响。未做程序交易模拟；网络费、账户租金与执行时的状态变化另计。账户快照超过 90 秒后停止试算。</p></div></div>
+<aside class="pm-results" aria-label="每种结局的组合结果"><div class="pm-panel-head"><div><p class="pm-eyebrow">你的平行未来</p><h2>如果这个结果胜出</h2></div></div><div id="pm-summary" class="pm-summary">填写测试金额后显示组合</div><p id="pm-drift" class="pm-muted"></p><div id="pm-scenarios" class="pm-scenarios"></div><button id="pm-export" class="pm-primary" disabled>导出这份组合计划</button><p class="pm-muted">每种结局只兑付胜出的 YES，扣除整个组合的投入。这里是拟买入计划，不含已有仓位，也不代表已成交。</p></aside></section>
+<section class="pm-evidence" aria-label="链上来源与裁定风险"><div><h2>账户可核验，裁定有边界。</h2><p>这些是其他开发者创建的 Devnet 测试市场。结果组通过链上关联核验；市场名称不代表平台认可其结算规则。</p><p><strong>人工裁定：</strong>由组的 authority 在截止后选择胜出结果。协议目前没有预言机或争议流程，本工具不会判断事件真相。</p></div><div class="pm-source-list"><a id="pm-group-link" target="_blank" rel="noopener">查看结果组账户 ↗</a><a href="https://explorer.solana.com/address/GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y?cluster=devnet" target="_blank" rel="noopener">PREDICT pm-AMM 程序 ↗</a><a href="https://explorer.solana.com/address/3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ?cluster=devnet" target="_blank" rel="noopener">抵押币：测试 mUSDC ↗</a><span>本组裁定 authority</span><a id="pm-authority" target="_blank" rel="noopener" class="pm-address">正在读取</a></div></section>
+<details id="pm-wallet-details" class="pm-wallet"><summary>Phantom / 观察 Devnet 钱包</summary><p id="pm-wallet-state"></p><label for="pm-address">Solana 公开地址</label><div class="pm-wallet-controls"><input id="pm-address" placeholder="输入公开地址，仅查询余额" autocapitalize="none" spellcheck="false"><button id="pm-observe">观察余额</button><button id="pm-connect">连接 Phantom</button><button id="pm-disconnect" class="pm-subtle">清除 / 断开</button></div><p id="pm-wallet-error" class="pm-error" role="alert"></p><p class="pm-muted">观察地址不代表钱包授权。交易可在每个结果的官方测试交易页由你自行确认；本工具没有交易权限。</p></details>
+</main><footer class="pm-footer"><span>平行 · 为 Solana 多结果交易者而做</span><a href="https://predict-pm-amm.dev/" target="_blank" rel="noopener">Powered by PREDICT pm-AMM · MIT</a></footer>
+<dialog id="pm-plan-dialog"><div class="pm-panel-head"><h2>组合计划 JSON</h2><button id="pm-plan-close" aria-label="关闭计划">关闭</button></div><p>这是点击导出时的只读快照，包含链上来源与全部结果。可直接复制下方内容，或保存文件。</p><pre id="pm-plan-json" tabindex="0"></pre><button id="pm-plan-save" class="pm-primary">保存 / 分享 JSON</button><p id="pm-save-state" role="status"></p></dialog>
+<script type="module" src="solana.js"></script></body></html>
