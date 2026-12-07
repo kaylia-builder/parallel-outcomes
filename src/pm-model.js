@@ -40,10 +40,12 @@ export function decodeAccount(item,type){
 export function isOpenGroup(g,now){
   return !g.resolved&&g.endTs.toNumber()>now&&g.legCount>=2&&g.legCount<=32&&g.legs.slice(0,g.legCount).every(x=>x!==EMPTY)&&new Set(g.legs.slice(0,g.legCount)).size===g.legCount;
 }
-export function validateGroupMarkets(g,markets,now){
-  if(!isOpenGroup(g,now)||markets.length!==g.legCount)throw new Error('结果组已结束或尚未完整建立');
+export function validateGroupMarkets(g,markets,now,{allowClosed=false}={}){
+  const complete=g.legCount>=2&&g.legCount<=32&&new Set(g.legs.slice(0,g.legCount)).size===g.legCount&&g.legs.slice(0,g.legCount).every(x=>x!==EMPTY);
+  if(!(allowClosed?complete:isOpenGroup(g,now))||markets.length!==g.legCount)throw new Error('结果组已结束或尚未完整建立');
   markets.forEach((m,i)=>{
-    if(!m||m.address!==g.legs[i]||m.group!==g.address||m.authority!==g.authority||m.collateralMint!==COLLATERAL||m.endTs.toNumber()!==g.endTs.toNumber()||m.resolved||m.winningSide!==0)throw new Error('结果账户的分组、抵押币或状态不一致，停止试算');
+    if(!m||m.address!==g.legs[i]||m.group!==g.address||m.authority!==g.authority||m.collateralMint!==COLLATERAL||m.endTs.toNumber()!==g.endTs.toNumber()||(!allowClosed&&(m.resolved||m.winningSide!==0)))throw new Error('结果账户的分组、抵押币或状态不一致，停止试算');
+    if(allowClosed)return;
     const s=marketState(m,now);
     if(!Number.isFinite(s.price)||s.price<0||s.price>1||!Number.isFinite(s.lEff)||s.lEff<=0||s.x<0||s.y<0)throw new Error('结果池没有有效流动性');
   });

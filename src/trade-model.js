@@ -7,6 +7,7 @@ import {
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import swapIdl from './vendor/pm-swap.json' with {type:'json'};
+import settlement from './vendor/pm-settlement.json' with {type:'json'};
 import { PROGRAM, COLLATERAL, parseBudget, validateGroupMarkets } from './pm-model.js';
 import { quoteSwap } from './vendor/pm-helpers.ts';
 
@@ -29,9 +30,9 @@ export async function validateMarketPdas(m){
 export function createAtaInstruction(payer,owner,mint,tokenAddress){
   return {programAddress:ATA,accounts:[{address:payer,role:3},{address:tokenAddress,role:1},{address:owner,role:0},{address:mint,role:0},{address:SYSTEM,role:0},{address:TOKEN,role:0}],data:Uint8Array.of(1)};
 }
-export async function buildTradePlan({group,markets,owner,values,side='buy',slippageBps=100,now=Math.floor(Date.now()/1000)}){
+export async function buildTradePlan({group,markets,owner,values,side='buy',tokenSide='yes',slippageBps=100,now=Math.floor(Date.now()/1000)}){
   owner=address(owner);validateGroupMarkets(group,markets,now);
-  if(!['buy','sell'].includes(side)||!Number.isInteger(slippageBps)||slippageBps<10||slippageBps>500)throw new Error('交易方向或滑点无效（允许 0.1%–5%）');
+  if(!['yes','no'].includes(tokenSide)||!['buy','sell'].includes(side)||!Number.isInteger(slippageBps)||slippageBps<10||slippageBps>500)throw new Error('交易方向或滑点无效（允许 0.1%–5%）');
   if(values.length!==markets.length)throw new Error('组合结果数量不匹配');
   const specs=[],atas=new Map();
   const requireAta=async(who,mint)=>{const key=await associatedToken(who,mint);atas.set(key,{address:key,owner:who,mint});return key;};
@@ -39,23 +40,23 @@ export async function buildTradePlan({group,markets,owner,values,side='buy',slip
   for(let i=0;i<markets.length;i++){
     const amount=parseBudget(values[i]);if(!amount)continue;
     const m=markets[i];await validateMarketPdas(m);
-    const q=quoteSwap(m,side==='buy'?'usdcToYes':'yesToUsdc',amount,now);
+    const q=quoteSwap(m,side==='buy'?(tokenSide==='yes'?'usdcToYes':'usdcToNo'):(tokenSide==='yes'?'yesToUsdc':'noToUsdc'),amount,now);
     if(!Number.isSafeInteger(q.out)||q.out<=0)throw new Error(`${m.name} 金额太小或报价无效`);
     const minOut=Number(BigInt(q.out)*BigInt(10000-slippageBps)/10000n);
     if(minOut<=0)throw new Error('最少收到份额为 0，请增加金额');
     const userYes=await requireAta(owner,m.yesMint),userNo=await requireAta(owner,m.noMint);
     const creatorCollateral=m.authority===owner?PROGRAM:await requireAta(m.authority,COLLATERAL);
     const accounts={signer:owner,market:m.address,collateral_mint:COLLATERAL,yes_mint:m.yesMint,no_mint:m.noMint,vault:m.vault,user_collateral:userCollateral,user_yes:userYes,user_no:userNo,dao_usdc:daoCollateral,creator_usdc:creatorCollateral,token_program:TOKEN};
-    const ix={programAddress:address(PROGRAM),accounts:swapIdl.accounts.map(a=>({address:address(accounts[a.name]),role:a.name==='creator_usdc'&&creatorCollateral===PROGRAM?0:a.signer?3:a.writable?1:0})),data:concat(Uint8Array.from(swapIdl.discriminator),Uint8Array.of(side==='buy'?0:2),u64.encode(BigInt(amount)),u64.encode(BigInt(minOut)))};
-    specs.push({market:m.address,name:m.name,yesMint:m.yesMint,vault:m.vault,amount,out:q.out,minOut,fee:q.fee,ix});
+    const ix={programAddress:address(PROGRAM),accounts:swapIdl.accounts.map(a=>({address:address(accounts[a.name]),role:a.name==='creator_usdc'&&creatorCollateral===PROGRAM?0:a.signer?3:a.writable?1:0})),data:concat(Uint8Array.from(swapIdl.discriminator),Uint8Array.of(side==='buy'?(tokenSide==='yes'?0:1):(tokenSide==='yes'?2:3)),u64.encode(BigInt(amount)),u64.encode(BigInt(minOut)))};
+    specs.push({market:m.address,name:m.name,yesMint:m.yesMint,noMint:m.noMint,tokenSide,vault:m.vault,amount,out:q.out,minOut,fee:q.fee,ix});
   }
   if(!specs.length)throw new Error('请填写至少一个结果的交易金额');
-  return {owner,group:group.address,groupName:group.name,side,slippageBps,legs:specs,atas:[...atas.values()],userCollateral,createdAt:now,totalInput:specs.reduce((n,l)=>n+l.amount,0),totalOutput:specs.reduce((n,l)=>n+l.out,0),totalMinOutput:specs.reduce((n,l)=>n+l.minOut,0),protocolFee:specs.reduce((n,l)=>n+l.fee,0),cluster:'devnet'};
+  return {owner,group:group.address,groupName:group.name,side,tokenSide,slippageBps,legs:specs,atas:[...atas.values()],userCollateral,createdAt:now,totalInput:specs.reduce((n,l)=>n+l.amount,0),totalOutput:specs.reduce((n,l)=>n+l.out,0),totalMinOutput:specs.reduce((n,l)=>n+l.minOut,0),protocolFee:specs.reduce((n,l)=>n+l.fee,0),cluster:'devnet'};
 }
 export function compileTrade(plan,missingAtas,lifetime){
   if(plan.cluster!=='devnet')throw new Error('只允许 Solana Devnet');
   const limit=new Uint8Array(5);limit[0]=2;new DataView(limit.buffer).setUint32(1,1400000,true);
-  const ixs=[{programAddress:COMPUTE,accounts:[],data:limit},...missingAtas.map(a=>createAtaInstruction(plan.owner,a.owner,a.mint,a.address)),...plan.legs.map(l=>l.ix)];
+  const ixs=[{programAddress:COMPUTE,accounts:[],data:limit},...missingAtas.map(a=>createAtaInstruction(plan.owner,a.owner,a.mint,a.address)),...plan.legs.flatMap(l=>l.instructions||[l.ix])];
   let message=createTransactionMessage({version:'legacy'});
   message=setTransactionMessageFeePayer(plan.owner,message);message=setTransactionMessageLifetimeUsingBlockhash(lifetime,message);message=appendTransactionMessageInstructions(ixs,message);
   const transaction=compileTransaction(message),bytes=getTransactionEncoder().encode(transaction);
@@ -79,7 +80,11 @@ export function validateTradeWire(encoded,{signed=false}={}){
   if(!programs.includes(PROGRAM)||programs.some(p=>![PROGRAM,ATA,COMPUTE].includes(p)))throw new Error('只允许 pm-AMM swap 与必要账户初始化');
   for(const ix of m.instructions){
     const program=m.staticAccounts[ix.programAddressIndex],data=ix.data;
-    if(program===PROGRAM&&(data?.length!==25||!swapIdl.discriminator.every((v,i)=>data[i]===v)||![0,2].includes(data[8])||ix.accountIndices.length!==12||!data.slice(9,17).some(v=>v)||!data.slice(17,25).some(v=>v)))throw new Error('只允许带非零最少输出的 YES 买入或卖出');
+    if(program===PROGRAM){
+      const matches=(name,size,accounts)=>{const schema=settlement.find(x=>x.name===name);return data?.length===size&&ix.accountIndices.length===accounts&&schema.discriminator.every((v,i)=>data[i]===v);};
+      const swap=data?.length===25&&swapIdl.discriminator.every((v,i)=>data[i]===v)&&[0,1,2,3].includes(data[8])&&ix.accountIndices.length===12&&data.slice(9,17).some(v=>v)&&data.slice(17,25).some(v=>v);
+      if(!swap&&!matches('claim_winnings',16,10)&&!matches('resolve_group_leg',9,2))throw new Error('只允许带最少输出的买卖或已裁定结果领取');
+    }
     if(program===ATA&&(data?.length!==1||data[0]!==1||ix.accountIndices.length!==6))throw new Error('只允许幂等初始化关联账户');
     if(program===COMPUTE&&(data?.length!==5||data[0]!==2||new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(1,true)>1400000))throw new Error('计算预算指令无效');
   }
@@ -97,4 +102,28 @@ export function parseTokenAccounts(result,owner){
     const amount=BigInt(info.tokenAmount.amount);balances.set(info.mint,(balances.get(info.mint)||0n)+amount);
   }
   return balances;
+}
+
+export async function buildClaimPlan({group,markets,owner,values,now=Math.floor(Date.now()/1000)}){
+  owner=address(owner);validateGroupMarkets(group,markets,now,{allowClosed:true});
+  if(!group.resolved||group.endTs.toNumber()>now||(!Number.isInteger(group.winningLeg)||!((group.winningLeg>=0&&group.winningLeg<group.legCount)||group.winningLeg===255)))throw new Error('事件尚未由 authority 裁定，不能领取');
+  if(group.address!==await pda(PROGRAM,[utf8.encode('group'),u64.encode(group.groupId)]))throw new Error('结果组 PDA 不匹配');
+  if(values.length!==markets.length||values.some(v=>typeof v!=='boolean'))throw new Error('领取结果数量或选择格式不匹配');
+  const atas=new Map(),legs=[];
+  const requireAta=async(mint)=>{const key=await associatedToken(owner,mint);atas.set(key,{address:key,owner,mint});return key;};
+  const userCollateral=await requireAta(COLLATERAL);
+  for(let index=0;index<markets.length;index++){
+    if(!values[index])continue;
+    const m=markets[index];await validateMarketPdas(m);
+    const winner=group.winningLeg===index?1:2;
+    if(m.resolved&&m.winningSide!==winner)throw new Error('市场裁定与结果组不一致');
+    const yes=await requireAta(m.yesMint),no=await requireAta(m.noMint);
+    const accounts={signer:owner,market:m.address,collateral_mint:COLLATERAL,yes_mint:m.yesMint,no_mint:m.noMint,vault:m.vault,user_yes:yes,user_no:no,user_collateral:userCollateral,token_program:TOKEN};
+    const schema=settlement.find(x=>x.name==='claim_winnings'),instructions=[];
+    if(!m.resolved){const cascade=settlement.find(x=>x.name==='resolve_group_leg');instructions.push({programAddress:address(PROGRAM),accounts:[{address:address(group.address),role:0},{address:address(m.address),role:1}],data:concat(Uint8Array.from(cascade.discriminator),Uint8Array.of(index))});}
+    instructions.push({programAddress:address(PROGRAM),accounts:schema.accounts.map(a=>({address:address(accounts[a.name]),role:a.signer?3:a.writable?1:0})),data:concat(Uint8Array.from(schema.discriminator),u64.encode(1n))});
+    legs.push({market:m.address,name:m.name,yesMint:m.yesMint,noMint:m.noMint,vault:m.vault,tokenSide:winner===1?'yes':'no',amount:0,out:0,minOut:0,fee:0,instructions});
+  }
+  if(!legs.length)throw new Error('请选择要领取的结果');
+  return {owner,group:group.address,groupName:group.name,side:'claim',legs,atas:[...atas.values()],userCollateral,createdAt:now,cluster:'devnet',slippageBps:0,totalInput:0,totalOutput:0,totalMinOutput:0,protocolFee:0};
 }

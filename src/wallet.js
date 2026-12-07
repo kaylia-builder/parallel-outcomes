@@ -48,14 +48,15 @@ export async function observeWallet(value){
 export async function connectPhantom(){
   if(native){
     if(pendingSign)throw new Error('请先完成或取消当前 Phantom 签名');
-    clearSession();
+    clearSession();state={...state,connected:false,mode:state.address?'watch':'disconnected',error:null};emit();
+    if(pending?.pair)pending.pair.secretKey.fill(0);pending=null;
     const {value:installed}=await AppLauncher.canOpenUrl({url:'phantom://'});
     if(!installed)throw new Error('此设备未安装 Phantom。模拟器中的 App Store 版钱包通常不可用；请在装有 Phantom 的真机上连接，或在桌面 Chrome 里使用 Phantom 扩展。也可先观察公开地址。');
     const pair=nacl.box.keyPair(),token=crypto.randomUUID();
     pending={pair,token,createdAt:Date.now()};
     const redirect=`paralleloutcomes://phantom/connect?state=${token}`;
     const url=new URL('phantom://v1/connect');
-    url.searchParams.set('app_url','https://github.com/kaylia-builder/parallel-outcomes');
+    url.searchParams.set('app_url','https://parallel-outcomes.jwu326720.workers.dev');
     url.searchParams.set('dapp_encryption_public_key',bs58.encode(pair.publicKey));
     url.searchParams.set('redirect_link',redirect);url.searchParams.set('cluster','devnet');
     try{const result=await AppLauncher.openUrl({url:url.href});if(!result.completed)throw new Error('未能打开 Phantom');}catch(e){pending=null;throw e;}
@@ -86,7 +87,7 @@ export async function signDevnetTransaction(transaction){
     if(connected?.account.address!==state.address||!connected.supportedTransactionVersions.has('legacy')||!connected.signer?.modifyAndSignTransactions)throw new Error('此 Phantom 连接不支持交易签名，请重新连接');
     const [signed]=await connected.signer.modifyAndSignTransactions([transaction]);if(!signed)throw new Error('Phantom 没有返回签名交易');return signed;
   }
-  if(!nativeSession||nativeSession.address!==state.address||Date.now()-nativeSession.createdAt>1800000)throw new Error('Phantom 授权已过期，请重新连接');
+  if(!nativeSession||nativeSession.address!==state.address||Date.now()-nativeSession.createdAt>1800000){clearSession();state={...state,connected:false,mode:'watch'};emit();throw new Error('Phantom 授权已过期，请重新连接');}
   if(pendingSign)throw new Error('已有签名请求，请勿重复点击');
   const wire=getTransactionEncoder().encode(transaction);if(wire.length>1232)throw new Error('交易超过单笔大小限制');
   const token=crypto.randomUUID(),nonce=nacl.randomBytes(24),session=nativeSession;

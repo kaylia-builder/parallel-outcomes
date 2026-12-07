@@ -9,4 +9,4 @@ await build({
   minify: true,
   legalComments: 'eof'
 });
-console.log('Built iOS/web native bridge → dist/native.js');
+console.log('Built web/iOS application and wallet modules');

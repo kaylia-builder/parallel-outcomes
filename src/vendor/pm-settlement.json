@@ -1,0 +1,98 @@
+[
+  {
+    "name": "claim_winnings",
+    "discriminator": [
+      161,
+      215,
+      24,
+      59,
+      14,
+      236,
+      242,
+      221
+    ],
+    "accounts": [
+      {
+        "name": "signer",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "market"
+      },
+      {
+        "name": "collateral_mint"
+      },
+      {
+        "name": "yes_mint",
+        "writable": true
+      },
+      {
+        "name": "no_mint",
+        "writable": true
+      },
+      {
+        "name": "vault",
+        "writable": true
+      },
+      {
+        "name": "user_yes",
+        "writable": true
+      },
+      {
+        "name": "user_no",
+        "writable": true
+      },
+      {
+        "name": "user_collateral",
+        "writable": true
+      },
+      {
+        "name": "token_program"
+      }
+    ],
+    "args": [
+      {
+        "name": "amount",
+        "type": "u64"
+      }
+    ],
+    "docs": [
+      "Burn all user tokens (winning + losing), pay winning side at 1 USDC each.",
+      "Only callable post-resolution. Burns both sides atomically."
+    ]
+  },
+  {
+    "name": "resolve_group_leg",
+    "discriminator": [
+      177,
+      186,
+      101,
+      235,
+      171,
+      48,
+      122,
+      23
+    ],
+    "accounts": [
+      {
+        "name": "group_market"
+      },
+      {
+        "name": "market",
+        "writable": true
+      }
+    ],
+    "args": [
+      {
+        "name": "leg_index",
+        "type": "u8"
+      }
+    ],
+    "docs": [
+      "Cascade-resolve one leg of a resolved GroupMarket. Permissionless:",
+      "the group's `winning_leg` is the source of truth (winning → Yes,",
+      "all others → No)."
+    ]
+  }
+]

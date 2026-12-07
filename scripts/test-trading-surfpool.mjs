@@ -33,4 +33,6 @@ const failed=await rpc('simulateTransaction',[tx.wireBase64,{encoding:'base64',s
 assert.ok(failed.value.err,'An impossible minOutput must fail the whole transaction');
 assert.deepEqual(failed.value.err,{InstructionError:[plan.atas.length+2,{Custom:6007}]});
 console.log(JSON.stringify({test:'second-leg slippage failure rejects atomic transaction',ok:true,error:failed.value.err}));
+await rpc('surfnet_setTokenAccount',[OWNER,markets[0].noMint,{amount:2000000,state:'initialized'}]);
+for(const side of ['buy','sell']){const order=await app.prepare({group,values:[side==='buy'?'1':'0.1','',''],side,tokenSide:'no'});assert.equal(order.simulation.ok,true);console.log(JSON.stringify({test:'NO '+side+' simulation',ok:true,units:order.simulation.units,bytes:order.byteLength}));}
 assert.equal(saved,null);console.log('No wallet signature, real-devnet broadcast, or user faucet request was made.');
