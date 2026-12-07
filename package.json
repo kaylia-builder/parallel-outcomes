@@ -12,7 +12,9 @@
     "ios:sync": "npm run build && npm run ios:assets && cap sync ios",
     "ios:open": "cap open ios",
     "ios:run": "npm run ios:sync && cap run ios",
-    "ios:assets": "node scripts/ios-assets.mjs"
+    "ios:assets": "node scripts/ios-assets.mjs",
+    "deploy:cloudflare": "npx wrangler@4 deploy",
+    "build:cloudflare": "npm run build && node scripts/build-hosted.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^9.0.2",

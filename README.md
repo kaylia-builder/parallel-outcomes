@@ -2,7 +2,7 @@
 
 围绕同一事件，把多个结果的行情、仓位和结算情景放在一个工作台中。
 
-公网 Demo：https://parallel-outcomes-kaylia.kaylia8493.chatgpt.site （已公开发布，网页实际验证了链上结果组读取、余额查询及无资金拦截）。使用 [Sites](https://chatgpt.com/sites) 托管；当前核心 Solana 请求由浏览器直接调用官方 Devnet RPC，原生端通过原生 HTTP 调用相同端点。公共 RPC 会拒绝托管平台出口 IP，因此不将核心交易依赖于云端公共 RPC 代理。参考页的 Kalshi 数据仍由 Worker 固定路径代理。
+公网 Demo：https://parallel-outcomes.jwu326720.workers.dev （已部署到 Cloudflare Workers）。此前网页验证过链上结果组读取、余额查询及无资金拦截；当前核心 Solana 请求由浏览器直接调用官方 Devnet RPC，原生端通过原生 HTTP 调用相同端点。公共 RPC 会拒绝托管平台出口 IP，因此不将核心交易依赖于云端公共 RPC 代理。参考页的 Kalshi 数据仍由 Worker 固定路径代理。
 
 ## 当前参赛版本：Solana Devnet
 
@@ -91,3 +91,7 @@ Kalshi 参考行情与 Solana 主入口是独立部分，测试 SOL 不能直接
 计算：单结果兑付 = 对应 YES 份额 × 1。当前情景盈亏 = 该结局兑付 − 该事件全部未平仓买入成本。拟买入增加份额和含费成本；拟卖出减少份额并计入该笔净回款，历史已实现盈亏单列。市值采用演示中间价，不等于可卖出净值。
 
 金额两位小数，份额向下保留四位；这是演示精度，不是链上代币精度。
+
+## Cloudflare 部署
+
+使用当前已登录的 Cloudflare 账户运行 `npm run deploy:cloudflare`。Wrangler 会构建前端及包含公开资源的 Worker；配置见 `wrangler.jsonc`。不上传钱包数据或本地交易记录。原 ChatGPT Sites 公开访问已关闭。

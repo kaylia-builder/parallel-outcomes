@@ -2,7 +2,7 @@
 
 ## 实现后的更新
 
-已实现并部署：https://parallel-outcomes-kaylia.kaylia8493.chatgpt.site 。公开访问、17 个真实开放结果组读取、用户观察地址 SOL / mUSDC 为 0 的查询与交易资金拦截均已在网页操作验证。
+已改用 Cloudflare Workers 部署：https://parallel-outcomes.jwu326720.workers.dev 。原 ChatGPT Sites 公开访问已关闭。此前网页已验证 17 个真实开放结果组读取、用户观察地址 SOL / mUSDC 为 0 的查询与交易资金拦截；Cloudflare 新地址已验证页面与脚本返回 200、RPC 禁止方法返回 400，并在浏览器实际加载 17 个开放结果组。
 
 单结果 / 多结果 YES 买入与卖出、原子交易构建、ATA 初始化、滑点保护、签名前模拟、Phantom 签名通道、签名内容校验、广播 / 确认、余额和持仓回读、本设备交易记录已实现。34 项测试通过；隔离的 Surfpool Devnet 分叉中，双腿买入、卖出模拟成功，第二腿故意违反最少输出时整笔交易失败（6007）。没有领取用户测试币或发真实 Devnet 交易。
 

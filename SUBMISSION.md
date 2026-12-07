@@ -3,7 +3,7 @@
 Deadline: 9 December 2026, 05:00 Hong Kong / 8 December, 16:00 ET.
 Official: https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
-Public demo: https://parallel-outcomes-kaylia.kaylia8493.chatgpt.site
+Public demo: https://parallel-outcomes.jwu326720.workers.dev
 
 ## Project description
 
