@@ -1,0 +1,107 @@
+{
+  "name": "swap",
+  "docs": [
+    "Swap between USDC, YES, and NO tokens (6 directions).",
+    "Updates reserves and enforces the pm-AMM invariant."
+  ],
+  "discriminator": [
+    248,
+    198,
+    158,
+    145,
+    225,
+    117,
+    135,
+    200
+  ],
+  "accounts": [
+    {
+      "name": "signer",
+      "writable": true,
+      "signer": true
+    },
+    {
+      "name": "market",
+      "writable": true
+    },
+    {
+      "name": "collateral_mint",
+      "relations": [
+        "market"
+      ]
+    },
+    {
+      "name": "yes_mint",
+      "writable": true,
+      "relations": [
+        "market"
+      ]
+    },
+    {
+      "name": "no_mint",
+      "writable": true,
+      "relations": [
+        "market"
+      ]
+    },
+    {
+      "name": "vault",
+      "writable": true,
+      "relations": [
+        "market"
+      ]
+    },
+    {
+      "name": "user_collateral",
+      "writable": true
+    },
+    {
+      "name": "user_yes",
+      "writable": true
+    },
+    {
+      "name": "user_no",
+      "writable": true
+    },
+    {
+      "name": "dao_usdc",
+      "docs": [
+        "Protocol DAO's USDC ATA — receives 50% of the swap fee."
+      ],
+      "writable": true
+    },
+    {
+      "name": "creator_usdc",
+      "docs": [
+        "Market creator's USDC ATA — receives 50% of the swap fee. OPTIONAL: pass",
+        "`None` when the swapper IS the creator (they keep their fee share), which",
+        "also avoids a duplicate-mutable-account error with `user_collateral`.",
+        "Validated in the handler when present (owner == market.authority)."
+      ],
+      "writable": true,
+      "optional": true
+    },
+    {
+      "name": "token_program",
+      "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    }
+  ],
+  "args": [
+    {
+      "name": "direction",
+      "type": {
+        "defined": {
+          "name": "SwapDirection"
+        }
+      }
+    },
+    {
+      "name": "amount_in",
+      "type": "u64"
+    },
+    {
+      "name": "min_output",
+      "type": "u64"
+    }
+  ]
+}

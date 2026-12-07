@@ -3,6 +3,8 @@
 Deadline: 9 December 2026, 05:00 Hong Kong / 8 December, 16:00 ET.
 Official: https://hackathons.solana.com/hackathons/perps-and-prediction-markets
 
+Public demo: https://parallel-outcomes-kaylia.kaylia8493.chatgpt.site
+
 ## Project description
 
 Parallel Outcomes is a pre-trade workspace for people allocating across several outcomes of one prediction-market event. Instead of asking which single outcome will win, it shows what the entire planned basket would pay if each outcome wins, including the cost of every other leg.
@@ -16,12 +18,12 @@ Solana is the source of market state and outcome-token identities, not just a wa
 - Multi-outcome planning and complete winner-by-winner scenario comparison.
 - Genuine external Kalshi reference feed, kept separate from the Solana workflow.
 - PREDICT pm-AMM devnet group discovery, validated account decoding and protocol-model basket quotes.
-- Read-only Phantom Devnet integration and public-address observation.
+- Phantom Devnet signing integration and public-address observation; users review and approve each transaction.
 - Native iOS app, local and GitHub simulator builds, model and decoder tests.
 
 ## Scope and attribution
 
-This is a read-only planning and risk-analysis tool. It does not sign or submit transactions, show actual positions, or guarantee executable quotes. Users may open an individual market in the protocol's reference app to continue independently; there is no automatic order handoff. Network fees and ATA rent are excluded. Every displayed market uses test funds. Existing devnet groups were created by other builders. Resolution is controlled by the group's authority, with no oracle/dispute layer.
+The app now implements devnet YES buy/sell transactions and atomic multi-outcome baskets. It checks balances and account ownership, simulates before signing, requests explicit Phantom confirmation, verifies signed message bytes, and tracks broadcast/confirmation with a persisted duplicate-order guard. Actual associated-token-account balances are read back. Quotes are not guaranteed executable until the transaction succeeds. Network fees and ATA rent are estimated during the transaction review, separate from the planning model. Oversized or over-compute baskets are rejected rather than silently split. Every displayed market uses test funds. Existing devnet groups were created by other builders. Resolution is controlled by the group's authority, with no oracle/dispute layer.
 
 Protocol: https://predict-pm-amm.dev/ · https://github.com/sparkfun-labs/pm-amm (MIT).
 Upstream quote helper and SDK 0.2.0 pure math are attributed under `src/vendor/`.
@@ -40,7 +42,11 @@ App framework: Capacitor 9; wallet/address tooling: Solana Kit / Wallet Standard
 ## Before final submission
 
 - Provide an evaluator-accessible repository or live demo / video link. Current repository is private; do not claim it is public.
-- Publish a usable demo with the fixed read-only RPC proxy, or supply a demonstrable runnable build and video. Localhost is not an evaluator-accessible URL.
+- Public demo is deployed at the URL above; direct browser Devnet reads and insufficient-funds behavior were verified. Actual funded Phantom execution is still to be accepted by the user.
 - Record and attach the demo; add actual URLs to the form.
 - Verify registration, submit through the official form, and keep the receipt.
 - Do not claim pm-AMM bounty traction: no users, trades, volume or fees generated have been verified.
+
+## Transaction validation boundary
+
+34 automated tests pass. Actual pm-AMM program simulations on an isolated Surfpool devnet fork pass for atomic two-leg buys and sells; a deliberately impossible second-leg minOutput rejects the transaction with error 6007. Local balances are injected only in the test fork. No user faucet request, real-devnet broadcast or actual Phantom signed fill has been verified. A funded wallet and user approval are still required for that final acceptance test. Mobile Phantom callback code is implemented but has not been verified on a physical phone.

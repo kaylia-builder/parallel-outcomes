@@ -7,7 +7,7 @@
     "dev": "node server.mjs",
     "start": "node server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "check": "node --check dist/app.js && node --check dist/engine.js && node --check dist/native.js && node --check src/native.js && node --check src/solana.js && node --check src/pm-model.js && node --check src/pm-rpc.js && node --check server.mjs",
+    "check": "node --check dist/app.js && node --check dist/engine.js && node --check dist/native.js && node --check src/native.js && node --check src/solana.js && node --check src/pm-model.js && node --check src/pm-rpc.js && node --check src/trade-model.js && node --check src/trading.js && node --check src/trade-ui.js && node --check src/rpc-policy.js && node --check server.mjs",
     "build": "node scripts/build.mjs",
     "ios:sync": "npm run build && npm run ios:assets && cap sync ios",
     "ios:open": "cap open ios",

@@ -5,4 +5,5 @@ node_modules/
 .taste-skill/
 verification/screenshots/
 .openai/
+.hosting-dist/
 plan.md

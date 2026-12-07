@@ -1,18 +1,25 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { address } from '@solana/kit';
 import { PROGRAM, GROUP_FILTER, decodeAccount, isOpenGroup, validateGroupMarkets } from './pm-model.js';
+import { normalizeRpc } from './rpc-policy.js';
 const RPC='https://api.devnet.solana.com';
-export async function pmRpc(method,params){
-  const payload={jsonrpc:'2.0',id:1,method,params};let body;
+export async function devnetRpc(method,params){
+  const payload=normalizeRpc({method,params});let body;
   if(Capacitor.isNativePlatform()){
     const r=await CapacitorHttp.post({url:RPC,headers:{'Content-Type':'application/json'},data:payload,connectTimeout:12000,readTimeout:20000,responseType:'json'});
     if(r.status!==200)throw new Error(`Devnet RPC HTTP ${r.status}`);body=typeof r.data==='string'?JSON.parse(r.data):r.data;
   }else{
-    const r=await fetch('/api/pm-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)});
+    // Public Solana RPC supports browser CORS; cloud datacenter egress may be blocked.
+    // Keep the same validated Devnet-only request on both web and native clients.
+    const r=await fetch(RPC,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(22000)});
     if(!r.ok)throw new Error(`Devnet RPC HTTP ${r.status}`);body=await r.json();
   }
   if(body.error)throw new Error(body.error.message||'Devnet RPC 查询失败');
-  if(!Number.isSafeInteger(body.result?.context?.slot)||body.result.context.slot<0||!Array.isArray(body.result.value))throw new Error('Devnet RPC 返回结构无效');return body.result;
+  if(!Object.hasOwn(body,'result'))throw new Error('Devnet RPC 缺少结果');return body.result;
+}
+export async function pmRpc(method,params){
+  const result=await devnetRpc(method,params);
+  if(!Number.isSafeInteger(result?.context?.slot)||result.context.slot<0||!Array.isArray(result.value))throw new Error('Devnet RPC 返回结构无效');return result;
 }
 export async function loadGroups(){
   const raw=await pmRpc('getProgramAccounts',[PROGRAM,{encoding:'base64',withContext:true,commitment:'confirmed',filters:[GROUP_FILTER]}]);

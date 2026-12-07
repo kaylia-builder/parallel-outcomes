@@ -2,13 +2,14 @@ import { loadGroups, loadMarkets } from './pm-rpc.js';
 import { PROGRAM, COLLATERAL, quoteGroup } from './pm-model.js';
 import { initializeNative, exportDocument } from './native.js';
 import { initializeWallet, getWalletState, observeWallet, connectPhantom, disconnectWallet } from './wallet.js';
+import { initializeTradingUI } from './trade-ui.js';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=(n,d=4)=>Number(n).toLocaleString('en-US',{maximumFractionDigits:d,minimumFractionDigits:2});
 const signed=n=>(n<0?'−':n>0?'+':'')+num(Math.abs(n));
 const explorer=p=>`https://explorer.solana.com/address/${encodeURIComponent(p)}?cluster=devnet`;
 const drafts=new Map();let groups=[],group=null,loaded=null,quote=null,generation=0,busy=false;
-let lastGood=0,exportText='';
+let lastGood=0,exportText='',tradingUI=null;
 await initializeNative();
 function error(text){$('#pm-error').textContent=text;}
 function invalidate(){quote=null;$('#pm-export').disabled=true;$('#pm-summary').textContent='报价不可用';$('#pm-scenarios').innerHTML='';document.querySelectorAll('[data-output],[data-average]').forEach(x=>x.textContent='—');}
@@ -33,6 +34,7 @@ function render(){
 }
 async function choose(key){
   const version=++generation;group=groups.find(g=>g.address===key);loaded=null;invalidate();
+  tradingUI?.marketChanged();
   $('#pm-editor').innerHTML='';$('#pm-asof').textContent='正在读取结果账户…';
   $('#pm-name').textContent=group.name;$('#pm-end').textContent='截止 '+new Date(group.endTs.toNumber()*1000).toLocaleString('zh-CN',{hour12:false});
   $('#pm-group-link').href=explorer(group.address);
@@ -42,7 +44,7 @@ async function choose(key){
     loaded=data;lastGood=Date.now();const draft=drafts.get(group.address)||[];
     $('#pm-editor').innerHTML=data.markets.map((m,i)=>`<div class="pm-leg"><div class="pm-leg-name"><strong>${esc(m.name)}</strong><span data-price="${i}">—</span></div><label>计划投入 · mUSDC<input type="number" min="0" max="10000" step="0.000001" inputmode="decimal" data-budget="${i}" aria-label="${esc(m.name)} 测试投入" placeholder="0" value="${esc(draft[i]??'')}"></label><div class="pm-leg-details"><span>预计 YES 份额 <b data-output="${i}">—</b></span><span>含费均价 <b data-average="${i}">—</b></span></div><div class="pm-links"><a href="${explorer(m.address)}" target="_blank" rel="noopener">市场账户 ↗</a><a href="${explorer(m.yesMint)}" target="_blank" rel="noopener">YES mint ↗</a><a href="https://pm-amm-devnet.vercel.app/market/${encodeURIComponent(m.marketId.toString())}" target="_blank" rel="noopener">官方测试交易页 ↗</a></div></div>`).join('');
     $('#pm-asof').textContent=`已确认账户 · slot ${data.slot} · 抓取 ${new Date(data.fetchedAt).toLocaleTimeString('zh-CN',{hour12:false})}`;
-    render();
+    render();tradingUI?.marketChanged();
   }catch(e){if(version!==generation)return;loaded=null;invalidate();$('#pm-asof').textContent='账户读取失败';error(e.message+'。未替换成演示市场，请刷新或选择其他组。');}
 }
 async function refresh(){
@@ -75,6 +77,8 @@ $('#pm-disconnect').onclick=()=>void disconnectWallet();
 window.addEventListener('parallel-wallet',walletUI);
 window.addEventListener('parallel-watch-request',e=>{$('#pm-wallet-details').open=true;$('#pm-address').value=e.detail.address;});
 await initializeWallet();walletUI();
+tradingUI=await initializeTradingUI({getGroup:()=>group,getLoaded:()=>loaded,getBuyValues:()=>[...document.querySelectorAll('[data-budget]')].map(x=>x.validity.badInput?'invalid':x.value),onConfirmed:async entry=>{if(entry.side==='buy'&&group?.address===entry.group){drafts.set(group.address,[]);document.querySelectorAll('[data-budget]').forEach(x=>x.value='');render();}await refresh();}});
+$('#pm-wallet-open').onclick=()=>{$('#pm-wallet-details').open=true;$('#pm-wallet-details').scrollIntoView({behavior:'smooth',block:'center'});};
 void refresh();
 // Requote against elapsed time, but never refresh the editor underneath typing.
 setInterval(()=>{if(document.visibilityState==='visible'&&loaded)render();},15000);
