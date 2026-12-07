@@ -21,7 +21,7 @@ async function rememberAddress(value){
 }
 const emit=()=>window.dispatchEvent(new CustomEvent('parallel-wallet',{detail:{...state}}));
 export const getWalletState=()=>({...state});
-export function validateWalletAddress(value){return address(value.trim());}
+export function validateWalletAddress(value){try{if(typeof value!=='string')throw new Error();return address(value.trim());}catch{throw new Error('请输入有效的 Solana 公开地址。');}}
 export async function refreshWalletBalance(){
   if(!state.address)return;
   const generation=++balanceGeneration,account=state.address;

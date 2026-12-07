@@ -35,7 +35,7 @@ npm run check
 npm run ios:sync
 ```
 
-44 项自动测试通过；隔离 Surfpool 分叉通过双腿买卖、第二腿失败原子回滚、官方裁定同步和领取模拟。测试不签名、不广播真实交易。详情和未验收项见 [AUDIT.md](AUDIT.md)。
+46 项自动测试通过；隔离 Surfpool 分叉通过双腿买卖、第二腿失败原子回滚、官方裁定同步和领取模拟。测试不签名、不广播真实交易。本轮实际验收见 [ACCEPTANCE.md](ACCEPTANCE.md)，实现范围见 [AUDIT.md](AUDIT.md)。
 
 **真实 Phantom 签名成交与领取、iOS 真机回跳仍待用户有测试币后验收。** 公网发布或模拟成功不等于真实成交。
 

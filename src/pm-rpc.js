@@ -36,9 +36,9 @@ export async function loadMarkets(g,{allowClosed=false}={}){
 }
 
 // Bounded RPC batches, including expired/resolved markets so positions never disappear at expiry.
-export async function loadMarketBook(groups){
+export async function loadMarketBook(groups,{rpc=pmRpc}={}){
   const keys=[...new Set(groups.flatMap(g=>g.legs.slice(0,g.legCount)).filter(k=>k!=='11111111111111111111111111111111'))],accounts=new Map();
-  for(let i=0;i<keys.length;i+=100){const chunk=keys.slice(i,i+100),raw=await pmRpc('getMultipleAccounts',[chunk]);if(raw.value.length!==chunk.length)throw new Error('持仓市场快照不完整');chunk.forEach((k,j)=>accounts.set(k,raw.value[j]));}
+  for(let i=0;i<keys.length;i+=100){const chunk=keys.slice(i,i+100),raw=await rpc('getMultipleAccounts',[chunk]);if(raw.value.length!==chunk.length)throw new Error('持仓市场快照不完整');chunk.forEach((k,j)=>accounts.set(k,raw.value[j]));}
   const book=[],rejected=[];
   for(const group of groups){try{const markets=group.legs.slice(0,group.legCount).map(k=>decodeAccount({pubkey:k,account:accounts.get(k)},'Market'));validateGroupMarkets(group,markets,Math.floor(Date.now()/1000),{allowClosed:true});book.push({group,markets});}catch{rejected.push(group.address);}}
   return {book,rejected};

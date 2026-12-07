@@ -18,7 +18,7 @@ const empty=(title,text,wallet=false)=>`<div class="empty-state"><h2>${esc(title
 const status=g=>g.resolved?'resolved':g.endTs.toNumber()*1000<=Date.now()?'awaiting':'open';
 const statusText=s=>({open:'交易中',awaiting:'待裁定',resolved:'已裁定'}[s]);
 const sideName=s=>({buy:'买入',sell:'卖出',claim:'领取'}[s]||s);
-let groups=[],group=null,loaded=null,assets=null,holdings=new Map(),book=null,routeVersion=0,assetVersion=0,side='buy',tokenSide='yes',preview=null,preparing=false,ready=false,polling=false,lastOwner=null,exportData=null;
+let groups=[],group=null,loaded=null,assets=null,holdings=new Map(),book=null,routeVersion=0,assetVersion=0,side='buy',tokenSide='yes',preview=null,preparing=false,ready=false,polling=false,lastOwner=null,exportData=null,catalogFetchedAt=null;
 const drafts=new Map();
 const draftKey=()=>`${group?.address}:${side}:${tokenSide}`;
 const values=()=>all('[data-amount]').map(x=>x.validity.badInput?'invalid':x.value);
@@ -37,12 +37,12 @@ function updateTradeControls(){
 function renderMarkets(){
   const search=$('#market-search').value.toLowerCase().trim(),filter=$('#market-filter').value;
   const list=groups.filter(g=>(filter==='all'||status(g)===filter)&&g.name.toLowerCase().includes(search));
-  $('#market-count').textContent=`${list.length} 个事件 · 链上读取 · ${new Date().toLocaleTimeString('zh-CN',{hour12:false})}`;
+  $('#market-count').textContent=`${list.length} 个事件 · 链上读取 · ${new Date(catalogFetchedAt).toLocaleTimeString('zh-CN',{hour12:false})}`;
   $('#market-list').innerHTML=list.length?list.map(g=>`<a class="market-card" href="#/trade/${g.address}"><div class="card-meta"><span class="tag ${status(g)}">${statusText(status(g))}</span><span>${g.legCount} 个结果</span></div><h2>${esc(g.name)}</h2><div class="card-bottom"><span>${g.resolved?'裁定已公布':'截止 '+date(g.endTs.toNumber()*1000)}</span><b>${g.resolved?'查看结果':'查看事件'} →</b></div></a>`).join(''):empty('没有匹配的市场','试试其他名称或市场状态。');
 }
 async function refreshGroups(){
   $('#markets-refresh').disabled=true;setError('#market-error','');
-  try{const data=await loadGroups({includeClosed:true});groups=data.groups;book=null;renderMarkets();}
+  try{const data=await loadGroups({includeClosed:true});const verified=await loadMarketBook(data.groups);groups=verified.book.map(x=>x.group);book=verified;catalogFetchedAt=Date.now();renderMarkets();}
   catch(e){setError('#market-error','市场读取失败：'+e.message);if(!groups.length)$('#market-list').innerHTML=empty('暂时无法读取市场','请刷新重试。不会替换成演示数据。');throw e;}
   finally{$('#markets-refresh').disabled=false;}
 }
@@ -76,6 +76,7 @@ async function openTrade(address,version){
   $('#trade-title').textContent=chosen.name;$('#trade-meta').textContent='正在读取市场账户…';$('.trade-layout').hidden=true;setError('#trade-error','');
   try{const snapshot=await loadFresh(chosen,{allowClosed:true});if(version!==routeVersion)return;
     group=snapshot.group;loaded=snapshot;groups=groups.map(g=>g.address===group.address?group:g);
+    if(book)book.book=book.book.map(x=>x.group.address===group.address?{group,markets:loaded.markets}:x);
     holdings=await deriveHoldings(snapshot.markets);if(version!==routeVersion)return;renderTrade();
   }catch(e){if(version!==routeVersion)return;$('#trade-message').hidden=false;$('#trade-message').textContent='市场读取失败：'+e.message;}
 }
@@ -184,7 +185,7 @@ $('#activity-filter').onchange=renderActivity;$('#activity-list').onclick=e=>{co
 $('#activity-refresh').onclick=()=>void (async()=>{try{await service.init();const list=service.getState().journal.filter(x=>x.owner===getWalletState().address&&(x.state==='pending'||(x.state==='confirmed'&&!x.chain)));if(!list.length)notify('本设备交易记录已更新，没有待确认交易。');for(const x of list)await checkPending(x.signature);}catch(e){setError('#activity-error',e.message);}})();
 $('#activity-export').onclick=()=>showExport({cluster:'devnet',owner:getWalletState().address,transactions:service.getState().journal.filter(x=>x.owner===getWalletState().address)},'parallel-transactions.json');
 $('#wallet-connect').onclick=()=>void (async()=>{setError('#wallet-error','');$('#wallet-connect').disabled=true;try{await connectPhantom();renderWallet();}catch(e){setError('#wallet-error',e.message);}finally{$('#wallet-connect').disabled=false;}})();
-$('#wallet-disconnect').onclick=()=>void disconnectWallet().catch(e=>setError('#wallet-error',e.message));$('#wallet-observe').onclick=()=>void observeWallet($('#watch-address').value).catch(e=>setError('#wallet-error',e.message));$('#wallet-refresh').onclick=()=>void refreshAssets().catch(()=>{});
+$('#wallet-disconnect').onclick=()=>void disconnectWallet().catch(e=>setError('#wallet-error',e.message));$('#wallet-observe').onclick=async()=>{setError('#wallet-error','');try{await observeWallet($('#watch-address').value);}catch(e){setError('#wallet-error',e.message);}};$('#wallet-refresh').onclick=()=>void refreshAssets().catch(()=>{});
 $('#order-confirm').onclick=async()=>{
   if(!preview)return;$('#order-confirm').disabled=true;$('#order-state').textContent='请在 Phantom 审核并确认；拒绝不会广播。';
   try{const entry=await service.execute(preview);preview=null;$('#order-state').textContent=entry.message||'签名已保存，等待确认。';if(entry.state==='confirmed')await afterConfirmation(entry);}
