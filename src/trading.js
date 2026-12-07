@@ -45,7 +45,7 @@ export function createTrading({rpc,getWallet,sign,loadFresh,storage,now=()=>Date
     ]);
     if(!Array.isArray(accounts?.value)||accounts.value.length!==plan.atas.length)throw new Error('关联账户读取不完整');
     const amounts=new Map(),missing=[];plan.atas.forEach((a,i)=>{const amount=inspectAta(accounts.value[i],a);if(amount===null)missing.push(a);else amounts.set(a.address,amount);});
-    if(side==='buy'&&(amounts.get(plan.userCollateral)||0n)<BigInt(plan.totalInput))throw new Error('测试 mUSDC 余额不足。请先准备测试币；本次未请求签名或下单。');
+    if(side==='buy'&&(amounts.get(plan.userCollateral)||0n)<BigInt(plan.totalInput))throw new Error('mUSDC 余额不足。');
     if(side==='sell')for(const l of plan.legs){const ata=await associatedToken(plan.owner,l.tokenSide==='no'?l.noMint:l.yesMint);if((amounts.get(ata)||0n)<BigInt(l.amount))throw new Error(`${l.name} 可卖出的结果份额不足`);}
     if(side==='claim'){
       for(const l of plan.legs){
@@ -61,7 +61,7 @@ export function createTrading({rpc,getWallet,sign,loadFresh,storage,now=()=>Date
     const feeResult=await rpc('getFeeForMessage',[compiled.messageBase64]);
     if(feeResult?.value===null)throw new Error('blockhash 已失效，请重新预览');
     const networkFee=safeAmount(feeResult?.value,'网络费用'),accountRent=safeAmount(rent,'账户租金')*BigInt(missing.length);
-    if(safeAmount(sol?.value,'SOL 余额')<networkFee+accountRent)throw new Error('Devnet SOL 不足以支付网络费和新 token 账户租金，不能下单。');
+    if(safeAmount(sol?.value,'SOL 余额')<networkFee+accountRent)throw new Error('SOL 余额不足以支付网络费和账户租金。');
     const simulation=await rpc('simulateTransaction',[compiled.wireBase64]);
     if(!simulation?.value||simulation.value.err)throw new Error('交易模拟失败：'+JSON.stringify(simulation?.value?.err||'无有效模拟结果'));
     if(!Number.isSafeInteger(simulation.value.unitsConsumed)||simulation.value.unitsConsumed>1400000)throw new Error('组合计算量超过单笔上限');

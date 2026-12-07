@@ -37,13 +37,13 @@ function updateTradeControls(){
 function renderMarkets(){
   const search=$('#market-search').value.toLowerCase().trim(),filter=$('#market-filter').value;
   const list=groups.filter(g=>(filter==='all'||status(g)===filter)&&g.name.toLowerCase().includes(search));
-  $('#market-count').textContent=`${list.length} 个事件 · 链上读取 · ${new Date(catalogFetchedAt).toLocaleTimeString('zh-CN',{hour12:false})}`;
+  $('#market-count').textContent=`${list.length} 个市场 · 更新 ${new Date(catalogFetchedAt).toLocaleTimeString('zh-CN',{hour12:false})}`;
   $('#market-list').innerHTML=list.length?list.map(g=>`<a class="market-card" href="#/trade/${g.address}"><div class="card-meta"><span class="tag ${status(g)}">${statusText(status(g))}</span><span>${g.legCount} 个结果</span></div><h2>${esc(g.name)}</h2><div class="card-bottom"><span>${g.resolved?'裁定已公布':'截止 '+date(g.endTs.toNumber()*1000)}</span><b>${g.resolved?'查看结果':'查看事件'} →</b></div></a>`).join(''):empty('没有匹配的市场','试试其他名称或市场状态。');
 }
 async function refreshGroups(){
   $('#markets-refresh').disabled=true;setError('#market-error','');
   try{const data=await loadGroups({includeClosed:true});const verified=await loadMarketBook(data.groups);groups=verified.book.map(x=>x.group);book=verified;catalogFetchedAt=Date.now();renderMarkets();}
-  catch(e){setError('#market-error','市场读取失败：'+e.message);if(!groups.length)$('#market-list').innerHTML=empty('暂时无法读取市场','请刷新重试。不会替换成演示数据。');throw e;}
+  catch(e){setError('#market-error','市场读取失败：'+e.message);if(!groups.length)$('#market-list').innerHTML=empty('暂时无法读取市场','请刷新重试。');throw e;}
   finally{$('#markets-refresh').disabled=false;}
 }
 async function deriveHoldings(markets,nextAssets=assets){
@@ -67,7 +67,7 @@ function renderWallet(){
   const w=getWalletState();$('#header-wallet').textContent=w.address?w.address.slice(0,4)+'…'+w.address.slice(-4):'连接钱包';
   $('#wallet-mode').textContent=w.connected?'Phantom 已授权':w.address?'仅观察':'未连接';$('#wallet-address').textContent=w.address||'尚未连接钱包';
   $('#wallet-disconnect').disabled=!w.address;$('#wallet-refresh').disabled=!w.address;
-  $('#wallet-balances').innerHTML=assets&&assets.owner===w.address?balanceBox('网络费余额',sol(assets.sol),'SOL')+balanceBox('测试币余额',raw(assets.availableCollateral||0n),'mUSDC'):balanceBox('网络费余额','—','SOL')+balanceBox('测试币余额','—','mUSDC');
+  $('#wallet-balances').innerHTML=assets&&assets.owner===w.address?balanceBox('SOL 余额',sol(assets.sol),'SOL')+balanceBox('可用余额',raw(assets.availableCollateral||0n),'mUSDC'):balanceBox('SOL 余额','—','SOL')+balanceBox('可用余额','—','mUSDC');
   if(w.error)setError('#wallet-error',w.error);
 }
 async function openTrade(address,version){
@@ -82,19 +82,19 @@ async function openTrade(address,version){
 }
 function renderTrade(){
   if(!group||!loaded)return;
-  const state=status(group),open=state==='open';$('#trade-status').textContent=`${statusText(state)} · ${group.legCount} 个结果`;$('#trade-title').textContent=group.name;$('#trade-meta').textContent=`截止 ${date(group.endTs.toNumber()*1000)} · 6 位小数 · 测试 mUSDC`;
-  $('#trade-message').hidden=open;$('#trade-message').innerHTML=group.resolved?`此事件已裁定。${group.winningLeg===255?'事件取消，所有结果按 NO 裁定。':'胜出：'+esc(loaded.markets[group.winningLeg]?.name||'未知结果')} <a href="#/portfolio">前往持仓领取</a>`:'此事件已到期，等待创建者裁定。当前不能买卖或领取。';$('.trade-layout').hidden=!open;
+  const state=status(group),open=state==='open';$('#trade-status').textContent=`${statusText(state)} · ${group.legCount} 个结果`;$('#trade-title').textContent=group.name;$('#trade-meta').textContent=`截止 ${date(group.endTs.toNumber()*1000)}`;
+  $('#trade-message').hidden=open;$('#trade-message').innerHTML=group.resolved?`此事件已裁定。${group.winningLeg===255?'事件取消，所有结果按 NO 裁定。':'胜出：'+esc(loaded.markets[group.winningLeg]?.name||'未知结果')} <a href="#/portfolio">前往持仓领取</a>`:'已到期 · 等待裁定';$('.trade-layout').hidden=!open;
   $('#trade-sources').innerHTML=link('address',group.address,'结果组')+link('address',group.authority,'裁定 authority')+link('address',PROGRAM,'程序')+loaded.markets.map(m=>link('address',m.address,m.name)).join('');
   all('[data-side]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.side===side)));all('[data-token]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.token===tokenSide)));
   if(!open){updateTradeControls();return;}
   const saved=drafts.get(draftKey())||[];
   $('#trade-legs').innerHTML=loaded.markets.map((m,i)=>{const h=holdings.get(m.address),price=marketState(m,Math.floor(Date.now()/1000)).price;return `<div class="trade-leg"><div class="leg-top"><h3>${esc(m.name)}</h3><span class="leg-price">${n((tokenSide==='yes'?price:1-price)*100,2)}%</span></div><label>${side==='buy'?'投入 · mUSDC':'卖出 · '+tokenSide.toUpperCase()}<input data-amount="${i}" type="number" min="0" max="10000" step="0.000001" inputmode="decimal" aria-label="${esc(m.name)} ${sideName(side)}金额" placeholder="0" value="${esc(saved[i]||'')}"></label><div class="leg-details"><span data-leg-output="${i}">预计收到 —</span><span>${assets?`持有 ${raw(h?.[tokenSide]||0)} ${tokenSide.toUpperCase()}`:'未连接钱包'}</span></div></div>`;}).join('');
-  $('#trade-snapshot').textContent=`确认快照 · slot ${loaded.slot} · ${date(loaded.fetchedAt)}`;renderTradeSummary();updateTradeControls();
+  $('#trade-snapshot').textContent=`更新 ${date(loaded.fetchedAt)}`;renderTradeSummary();updateTradeControls();
 }
 function currentScenario(){
   if(!loaded||!group||!isOpenGroup(group,Math.floor(Date.now()/1000)))throw new Error('事件已到期，请刷新市场');
-  if(Date.now()-loaded.fetchedAt>90000)throw new Error('账户快照已超过 90 秒，请刷新报价');
-  if(getWalletState().address&&!assets)throw new Error('钱包余额尚未成功读取，请到钱包页刷新');
+  if(Date.now()-loaded.fetchedAt>90000)throw new Error('报价已过期，请刷新');
+  if(getWalletState().address&&!assets)throw new Error('请刷新钱包余额');
   return portfolioScenarios(group,loaded.markets,holdings,values(),{side,tokenSide});
 }
 function renderTradeSummary(clearError=true){
@@ -103,34 +103,34 @@ function renderTradeSummary(clearError=true){
   try{const quote=currentScenario();if(clearError&&!preparing)setError('#trade-error','');
     quote.legs.forEach((l,i)=>{$(`[data-leg-output="${i}"]`).textContent=`预计收到 ${l.amount?raw(l.out):'—'} ${side==='buy'?tokenSide.toUpperCase():'mUSDC'}`;});
     $('#trade-summary').innerHTML=`<div><span>${side==='buy'?'本次投入':'预计收回'}</span><strong>${n(Math.abs(quote.cashDelta),6)} <small>mUSDC</small></strong></div><div><span>已含协议费</span><strong>${n(quote.totalFee,6)} <small>mUSDC</small></strong></div>`;
-    $('#trade-scenarios').innerHTML=quote.scenarios.map(r=>`<article class="scenario-row"><div><span>${esc(r.name)} 胜出</span><strong class="${r.change<0?'loss':'gain'}">${signed(r.change)}</strong></div><div class="scenario-numbers"><span>结算价值 ${n(r.before,6)} → ${n(r.after,6)}</span><span>本次计划的净变化 · mUSDC</span></div></article>`).join('');
-    $('#scenario-note').textContent=(assets?'已计入当前钱包的 YES 与 NO 持仓。':'未连接钱包，按零持仓计算。')+'净变化含本次交易现金流，不含网络费和账户租金。历史成本未知，不作为累计盈利。';
-  }catch(e){setError('#trade-error',e.message);$('#trade-summary').innerHTML='';$('#trade-scenarios').innerHTML='<p class="panel-note">修正金额或刷新账户后，再查看情景分析。</p>';}
+    $('#trade-scenarios').innerHTML=quote.scenarios.map(r=>`<article class="scenario-row"><div><span>${esc(r.name)} 胜出</span><strong class="${r.change<0?'loss':'gain'}">${signed(r.change)}</strong></div><div class="scenario-numbers"><span>结算价值 ${n(r.before,6)} → ${n(r.after,6)}</span><span>预计变化 · mUSDC</span></div></article>`).join('');
+    $('#scenario-note').textContent=assets?'含已有持仓 · 不含网络费':'零持仓试算 · 不含网络费';
+  }catch(e){setError('#trade-error',e.message);$('#trade-summary').innerHTML='';$('#trade-scenarios').innerHTML='<p class="panel-note">请检查金额或刷新报价。</p>';}
 }
 async function renderPortfolio(){
   const owner=getWalletState().address,version=routeVersion;setError('#portfolio-error','');
-  if(!owner){$('#portfolio-summary').innerHTML='';$('#portfolio-list').innerHTML=empty('还没有连接钱包','连接 Phantom 或观察一个公开地址，即可查看链上持仓。',true);return;}
-  $('#portfolio-list').innerHTML=empty('正在读取链上持仓','包括开放、到期和已裁定的事件。');$('#portfolio-refresh').disabled=true;
+  if(!owner){$('#portfolio-summary').innerHTML='';$('#portfolio-list').innerHTML=empty('还没有连接钱包','连接钱包查看持仓。',true);return;}
+  $('#portfolio-list').innerHTML=empty('加载持仓…','');$('#portfolio-refresh').disabled=true;
   try{
     await refreshAssets();if(version!==routeVersion||owner!==getWalletState().address)return;
     if(!book)book=await loadMarketBook(groups);if(version!==routeVersion||owner!==getWalletState().address)return;
     holdings=await deriveHoldings(book.book.flatMap(x=>x.markets));
     const owned=book.book.filter(({markets})=>markets.some(m=>{const h=holdings.get(m.address);return h?.yes||h?.no;}));
     const total=owned.reduce((n,{group:g,markets})=>n+claimable(g,markets,holdings).reduce((v,l)=>v+l.amount,0),0);
-    $('#portfolio-summary').innerHTML=balanceBox('可用测试币',raw(assets.availableCollateral||0n),'mUSDC')+balanceBox('持仓事件',owned.length,'个')+balanceBox('已裁定可领取',raw(total),'mUSDC');
-    $('#portfolio-list').innerHTML=owned.length?owned.map(({group:g,markets})=>{const claims=claimable(g,markets,holdings);return `<article class="panel position-group"><div class="panel-head"><div><span class="tag ${status(g)}">${statusText(status(g))}</span><h2>${esc(g.name)}</h2></div><a href="#/trade/${g.address}">${status(g)==='open'?'前往交易':'查看结果'} →</a></div>${markets.map((m,i)=>{const h=holdings.get(m.address);if(!h?.yes&&!h?.no)return '';const claim=claims.find(x=>x.index===i);return `<div class="position-row"><h3>${esc(m.name)}</h3><p>YES ${raw(h.yes)} · NO ${raw(h.no)}${claim?' · 可领取 '+raw(claim.amount)+' mUSDC':''}</p>${claim?`<button data-claim-group="${g.address}" data-claim-index="${i}">预览领取</button>`:''}</div>`;}).join('')}<p class="position-foot">${g.resolved?'领取将销毁该市场中你持有的 YES 和 NO，获胜份额按 1:1 兑付。':status(g)==='awaiting'?'等待 authority 裁定；到期后份额仍保留。':'可在交易页卖出当前持有的 YES 或 NO。'}</p></article>`;}).join(''):empty('没有发现结果份额','这个地址目前没有可识别的 pm-AMM 关联账户持仓。');
+    $('#portfolio-summary').innerHTML=balanceBox('可用余额',raw(assets.availableCollateral||0n),'mUSDC')+balanceBox('持仓事件',owned.length,'个')+balanceBox('已裁定可领取',raw(total),'mUSDC');
+    $('#portfolio-list').innerHTML=owned.length?owned.map(({group:g,markets})=>{const claims=claimable(g,markets,holdings);return `<article class="panel position-group"><div class="panel-head"><div><span class="tag ${status(g)}">${statusText(status(g))}</span><h2>${esc(g.name)}</h2></div><a href="#/trade/${g.address}">${status(g)==='open'?'前往交易':'查看结果'} →</a></div>${markets.map((m,i)=>{const h=holdings.get(m.address);if(!h?.yes&&!h?.no)return '';const claim=claims.find(x=>x.index===i);return `<div class="position-row"><h3>${esc(m.name)}</h3><p>YES ${raw(h.yes)} · NO ${raw(h.no)}${claim?' · 可领取 '+raw(claim.amount)+' mUSDC':''}</p>${claim?`<button data-claim-group="${g.address}" data-claim-index="${i}">预览领取</button>`:''}</div>`;}).join('')}<p class="position-foot">${g.resolved?'已裁定 · 可领取获胜份额':status(g)==='awaiting'?'已到期 · 等待裁定':'交易中'}</p></article>`;}).join(''):empty('暂无持仓','选择市场，开始第一笔交易。');
     const knownMints=new Set(book.book.flatMap(x=>x.markets.flatMap(m=>[m.yesMint,m.noMint])));
     const unmatched=[...assets.tokens].filter(([mint,amount])=>mint!==COLLATERAL&&amount>0n&&!knownMints.has(mint));
     if(unmatched.length)setError('#portfolio-error',`另有 ${unmatched.length} 种 token 未匹配到此应用支持的结果市场，未计入上述持仓。`);
-  }catch(e){if(version!==routeVersion)return;$('#portfolio-summary').innerHTML='';$('#portfolio-list').innerHTML=empty('持仓读取失败','无法确认余额，不会将读取失败显示为零持仓。');setError('#portfolio-error',e.message);}
+  }catch(e){if(version!==routeVersion)return;$('#portfolio-summary').innerHTML='';$('#portfolio-list').innerHTML=empty('持仓读取失败','请刷新重试。');setError('#portfolio-error',e.message);}
   finally{$('#portfolio-refresh').disabled=false;}
 }
 function renderActivity(){
   if(!$('#activity-list'))return;
   const owner=getWalletState().address,filter=$('#activity-filter').value;
-  if(!owner){$('#activity-list').innerHTML=empty('连接钱包后查看记录','此处显示本设备提交的交易，状态以链上为准。',true);return;}
+  if(!owner){$('#activity-list').innerHTML=empty('连接钱包后查看记录','连接钱包查看记录。',true);return;}
   const items=service.getState().journal.filter(x=>x.owner===owner&&(filter==='all'||x.state===filter)).slice().reverse();
-  $('#activity-list').innerHTML=items.length?items.map(x=>{const changes=actualTokenChanges(x),cash=changes?.get(COLLATERAL);return `<article class="activity-card"><div class="record-head"><div><h2>${esc(x.groupName)} · ${sideName(x.side)} ${x.legs.length} 个结果</h2><small>${esc(date(x.createdAt))}</small></div><span class="tag ${x.state==='pending'?'awaiting':''}">${esc({pending:'待确认',confirmed:'已确认',failed:'执行失败',expired:'已过期'}[x.state])}</span></div><p class="record-message">${esc(x.message||'正在核对链上状态')}</p>${changes?`<div class="fill-list">${cash!==undefined?`<span>实际 mUSDC 变化 ${signed(Number(cash)/1e6)}</span>`:''}${x.legs.map(l=>{const mint=l.tokenSide==='no'?l.noMint:l.yesMint,delta=changes.get(mint);return delta!==undefined?`<span>${esc(l.name)} · ${(l.tokenSide||'yes').toUpperCase()} ${signed(Number(delta)/1e6)}</span>`:'';}).join('')}<span>网络费 ${sol(x.chain.fee)} SOL · slot ${x.chain.slot}</span></div>`:''}<div class="source-links">${link('tx',x.signature,x.signature.slice(0,12)+'…')}${x.state==='pending'?`<button class="text-button" data-check="${esc(x.signature)}">检查确认状态</button>`:''}</div></article>`;}).join(''):empty('没有符合条件的记录','本设备尚未提交该钱包的交易，或当前筛选没有结果。');
+  $('#activity-list').innerHTML=items.length?items.map(x=>{const changes=actualTokenChanges(x),cash=changes?.get(COLLATERAL);return `<article class="activity-card"><div class="record-head"><div><h2>${esc(x.groupName)} · ${sideName(x.side)} ${x.legs.length} 个结果</h2><small>${esc(date(x.createdAt))}</small></div><span class="tag ${x.state==='pending'?'awaiting':''}">${esc({pending:'待确认',confirmed:'已确认',failed:'执行失败',expired:'已过期'}[x.state])}</span></div><p class="record-message">${esc(x.message||'正在核对链上状态')}</p>${changes?`<div class="fill-list">${cash!==undefined?`<span>实际 mUSDC 变化 ${signed(Number(cash)/1e6)}</span>`:''}${x.legs.map(l=>{const mint=l.tokenSide==='no'?l.noMint:l.yesMint,delta=changes.get(mint);return delta!==undefined?`<span>${esc(l.name)} · ${(l.tokenSide||'yes').toUpperCase()} ${signed(Number(delta)/1e6)}</span>`:'';}).join('')}<span>网络费 ${sol(x.chain.fee)} SOL · slot ${x.chain.slot}</span></div>`:''}<div class="source-links">${link('tx',x.signature,x.signature.slice(0,12)+'…')}${x.state==='pending'?`<button class="text-button" data-check="${esc(x.signature)}">检查确认状态</button>`:''}</div></article>`;}).join(''):empty('暂无交易记录','');
 }
 function showExport(value,name){exportData={text:JSON.stringify(value,null,2),name};$('#export-json').textContent=exportData.text;$('#export-state').textContent='';$('#export-dialog').showModal();}
 async function prepareOrder(kind,claimGroup=null,index=null){
@@ -142,10 +142,10 @@ async function prepareOrder(kind,claimGroup=null,index=null){
     const vals=kind==='claim'?Array.from({length:g.legCount},(_,i)=>i===index):values();
     const order=await service.prepare({group:g,values:vals,side:kind,tokenSide,slippageBps:Number($('#trade-slippage').value)});
     if(owner!==getWalletState().address)throw new Error('钱包已切换，请重新预览');
-    preview=order;setError(errorId,'');$('#order-title').textContent=`确认${sideName(kind)} · Devnet`;
-    $('#order-body').innerHTML=`<p><strong>${esc(order.groupName)}</strong></p><p>${kind==='claim'?'按已公布裁定领取。获胜份额按 1:1 兑付，下面列出的 YES 和 NO 都会销毁；清空的结果账户可能关闭并退回租金。':`${order.legs.length} 个结果在同一笔交易中执行，任一腿失败则全部回滚。`}</p>${order.legs.map(l=>`<div class="dialog-leg"><strong>${esc(l.name)}</strong>${kind==='claim'?`<span>销毁 YES ${raw(l.burnYes)} + NO ${raw(l.burnNo)}</span><span>预计领取 ${raw(l.out)} mUSDC</span>`:`<span>投入 ${raw(l.amount)} ${kind==='buy'?'mUSDC':l.tokenSide.toUpperCase()} → 预计 ${raw(l.out)} ${kind==='buy'?l.tokenSide.toUpperCase():'mUSDC'}</span><span>最少收到 ${raw(l.minOut)} · 已含协议费 ${raw(l.fee)} mUSDC</span>`}</div>`).join('')}<p>网络费 ${sol(order.networkFee)} SOL · 新建 ${order.missingAccounts} 个账户，租金 ${sol(order.accountRent)} SOL。</p><p>费用支付者 <code>${esc(order.owner)}</code></p><p>模拟通过 · ${order.simulation.units.toLocaleString()} CU · ${order.byteLength}/1232 字节${kind==='claim'?'':' · 滑点 '+n(order.slippageBps/100)+'%'}</p>`;
-    $('#order-state').textContent=getWalletState().connected?'尚未签名或广播。请在 Phantom 审核交易。':'观察地址不能签名。关闭预览，到钱包页连接同一个 Phantom。';$('#order-expiry').textContent='预览有效 20 秒';$('#order-confirm').disabled=!getWalletState().connected;$('#order-dialog').showModal();
-  }catch(e){setError(errorId,e.message);if(!getWalletState().address)notify('请前往钱包页连接 Phantom，或先观察一个公开地址。');}
+    preview=order;setError(errorId,'');$('#order-title').textContent=`确认${sideName(kind)}`;
+    $('#order-body').innerHTML=`<p><strong>${esc(order.groupName)}</strong></p><p class="order-network">Solana Devnet · mUSDC</p><p>${kind==='claim'?'按已公布裁定领取。获胜份额按 1:1 兑付，下面列出的 YES 和 NO 都会销毁；清空的结果账户可能关闭并退回租金。':`${order.legs.length} 个结果 · 原子组合`}</p>${order.legs.map(l=>`<div class="dialog-leg"><strong>${esc(l.name)}</strong>${kind==='claim'?`<span>销毁 YES ${raw(l.burnYes)} + NO ${raw(l.burnNo)}</span><span>预计领取 ${raw(l.out)} mUSDC</span>`:`<span>投入 ${raw(l.amount)} ${kind==='buy'?'mUSDC':l.tokenSide.toUpperCase()} → 预计 ${raw(l.out)} ${kind==='buy'?l.tokenSide.toUpperCase():'mUSDC'}</span><span>最少收到 ${raw(l.minOut)} · 已含协议费 ${raw(l.fee)} mUSDC</span>`}</div>`).join('')}<p>网络费 ${sol(order.networkFee)} SOL · 新建 ${order.missingAccounts} 个账户，租金 ${sol(order.accountRent)} SOL。</p><p>费用支付者 <code>${esc(order.owner)}</code></p><p>${kind==='claim'?'':'滑点 '+n(order.slippageBps/100)+'% · '}检查通过</p><details class="wallet-help"><summary>交易详情</summary><p>计算量 ${order.simulation.units.toLocaleString()} CU · ${order.byteLength}/1232 字节 · slot ${order.sourceSlot}</p><p>任一结果执行失败，整笔交易回滚；网络费可能扣除。</p></details>`;
+    $('#order-state').textContent=getWalletState().connected?'在 Phantom 中确认。':'只读模式，请连接同一钱包。';$('#order-expiry').textContent='预览有效 20 秒';$('#order-confirm').disabled=!getWalletState().connected;$('#order-dialog').showModal();
+  }catch(e){setError(errorId,e.message);if(!getWalletState().address)notify('请先连接钱包。');}
   finally{preparing=false;updateTradeControls();}
 }
 async function afterConfirmation(entry){
@@ -187,13 +187,13 @@ $('#activity-export').onclick=()=>showExport({cluster:'devnet',owner:getWalletSt
 $('#wallet-connect').onclick=()=>void (async()=>{setError('#wallet-error','');$('#wallet-connect').disabled=true;try{await connectPhantom();renderWallet();}catch(e){setError('#wallet-error',e.message);}finally{$('#wallet-connect').disabled=false;}})();
 $('#wallet-disconnect').onclick=()=>void disconnectWallet().catch(e=>setError('#wallet-error',e.message));$('#wallet-observe').onclick=async()=>{setError('#wallet-error','');try{await observeWallet($('#watch-address').value);}catch(e){setError('#wallet-error',e.message);}};$('#wallet-refresh').onclick=()=>void refreshAssets().catch(()=>{});
 $('#order-confirm').onclick=async()=>{
-  if(!preview)return;$('#order-confirm').disabled=true;$('#order-state').textContent='请在 Phantom 审核并确认；拒绝不会广播。';
+  if(!preview)return;$('#order-confirm').disabled=true;$('#order-state').textContent='请在 Phantom 中确认。';
   try{const entry=await service.execute(preview);preview=null;$('#order-state').textContent=entry.message||'签名已保存，等待确认。';if(entry.state==='confirmed')await afterConfirmation(entry);}
   catch(e){$('#order-state').textContent=e.message;}
   finally{updateTradeControls();renderActivity();}
 };
 $('#order-close').onclick=()=>{$('#order-dialog').close();if(!service.getState().busy)preview=null;};$('#order-dialog').addEventListener('cancel',()=>{if(!service.getState().busy)preview=null;});
-$('#export-close').onclick=()=>$('#export-dialog').close();$('#export-save').onclick=async()=>{if(!exportData)return;try{const result=await exportDocument(exportData.text,exportData.name,'application/json');$('#export-state').textContent=result==='cancelled'?'已取消保存。':'已请求保存或分享，也可以复制上方 JSON。';}catch(e){$('#export-state').textContent='保存失败：'+e.message;}};
+$('#export-close').onclick=()=>$('#export-dialog').close();$('#export-save').onclick=async()=>{if(!exportData)return;try{const result=await exportDocument(exportData.text,exportData.name,'application/json');$('#export-state').textContent=result==='cancelled'?'已取消保存。':'已发起保存。';}catch(e){$('#export-state').textContent='保存失败：'+e.message;}};
 window.addEventListener('hashchange',()=>void navigate().catch(e=>notify(e.message)));
 window.addEventListener('parallel-watch-request',e=>{location.hash='/wallet';$('#watch-address').value=e.detail.address;});
 window.addEventListener('parallel-wallet',()=>{
@@ -209,6 +209,6 @@ await navigate(false);
 setInterval(()=>{
   if(document.visibilityState!=='visible')return;
   const entry=service.getState().journal.find(x=>x.owner===getWalletState().address&&x.state==='pending');if(entry&&!service.getState().busy)void checkPending(entry.signature);
-  if(preview&&!service.getState().busy){const left=Math.max(0,Math.ceil((20000-(Date.now()-preview.preparedAt))/1000));$('#order-expiry').textContent=`预览剩余 ${left} 秒；过期后请关闭并重新预览`;if(!left)$('#order-confirm').disabled=true;}
+  if(preview&&!service.getState().busy){const left=Math.max(0,Math.ceil((20000-(Date.now()-preview.preparedAt))/1000));$('#order-expiry').textContent=`报价剩余 ${left} 秒`;if(!left)$('#order-confirm').disabled=true;}
   if(routeFromHash(location.hash).page==='trade'&&loaded){renderTradeSummary(false);updateTradeControls();}
 },15000);
