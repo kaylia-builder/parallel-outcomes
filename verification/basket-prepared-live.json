@@ -1,0 +1,13 @@
+{
+  "environment": "public-devnet-prepared-basket",
+  "group": "4s2XecwCSGWePmQR4QesHKMncXZccBo5ZqWx5t1n7N76",
+  "slot": 530784895,
+  "side": "buy",
+  "legs": 2,
+  "accountCount": 0,
+  "bytes": 842,
+  "CU": 1366650,
+  "rentLamports": "0",
+  "feeLamports": "5000",
+  "broadcast": false
+}

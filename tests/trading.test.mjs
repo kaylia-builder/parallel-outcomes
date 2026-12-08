@@ -4,8 +4,8 @@ import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import fixture from './fixtures/pm-devnet.json' with {type:'json'};
 import {decodeAccount,COLLATERAL,PROGRAM} from '../src/pm-model.js';
-import {buildTradePlan,compileTrade,validateSignedTransaction,validateTradeWire,TOKEN,ATA,associatedToken} from '../src/trade-model.js';
-import {getCompiledTransactionMessageDecoder} from '@solana/kit';
+import {buildTradePlan,compileTrade,validateSignedTransaction,validateTradeWire,TOKEN,ATA,COMPUTE,associatedToken} from '../src/trade-model.js';
+import {getCompiledTransactionMessageDecoder,getCompiledTransactionMessageEncoder,getTransactionEncoder,getTransactionDecoder} from '@solana/kit';
 import {createTrading,classifyStatus,inspectAta,computeLimitFailure} from '../src/trading.js';
 import {normalizeRpc} from '../src/rpc-policy.js';
 const at=Date.parse(fixture.fetchedAt),now=Math.floor(at/1000);
@@ -59,6 +59,16 @@ test('signed bytes must preserve the simulated message and contain a valid signa
   const signature=validateSignedTransaction(tx,sign(tx),owner);assert.equal(bs58.decode(signature).length,64);
   assert.throws(()=>validateSignedTransaction(tx,{...sign(tx),messageBytes:Uint8Array.from(tx.messageBytes,x=>x^1)},owner),/内容/);
   assert.throws(()=>validateSignedTransaction(tx,{...tx,signatures:{[owner]:new Uint8Array(64)}},owner),/签名无效/);
+});
+test('Devnet transaction explicitly sets zero priority fee and rejects fee injection',async()=>{
+  const h=await harness(),compiled=compileTrade(h.plan,[],lifetime);
+  const tx=getTransactionDecoder().decode(compiled.bytes),m=getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
+  const budget=m.instructions.filter(ix=>m.staticAccounts[ix.programAddressIndex]===COMPUTE);
+  assert.equal(budget.length,2);assert.deepEqual(Array.from(budget[0].data),[3,0,0,0,0,0,0,0,0]);
+  validateTradeWire(compiled.wireBase64);
+  budget[0].data[1]=1;
+  const changed=Buffer.from(getTransactionEncoder().encode({...tx,messageBytes:getCompiledTransactionMessageEncoder().encode(m)})).toString('base64');
+  assert.throws(()=>validateTradeWire(changed),/优先费/);
 });
 test('missing mUSDC or SOL prevents simulation, signature and broadcast',async()=>{
   for(const options of [{funds:0},{sol:0}]){const h=await harness(options);await assert.rejects(h.app.prepare({group:h.group,values:['1','1','']}),/不足/);assert.deepEqual(h.counts(),{simCount:0,signCount:0,sendCount:0});}

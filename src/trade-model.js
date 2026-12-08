@@ -56,7 +56,9 @@ export async function buildTradePlan({group,markets,owner,values,side='buy',toke
 export function compileTrade(plan,missingAtas,lifetime){
   if(plan.cluster!=='devnet')throw new Error('只允许 Solana Devnet');
   const limit=new Uint8Array(5);limit[0]=2;new DataView(limit.buffer).setUint32(1,1400000,true);
-  const ixs=[{programAddress:COMPUTE,accounts:[],data:limit},...missingAtas.map(a=>createAtaInstruction(plan.owner,a.owner,a.mint,a.address)),...plan.legs.flatMap(l=>l.instructions||[l.ix])];
+  // Explicit zero priority fee keeps Phantom from adding an unreviewed fee instruction.
+  const price=new Uint8Array(9);price[0]=3;
+  const ixs=[{programAddress:COMPUTE,accounts:[],data:price},{programAddress:COMPUTE,accounts:[],data:limit},...missingAtas.map(a=>createAtaInstruction(plan.owner,a.owner,a.mint,a.address)),...plan.legs.flatMap(l=>l.instructions||[l.ix])];
   let message=createTransactionMessage({version:'legacy'});
   message=setTransactionMessageFeePayer(plan.owner,message);message=setTransactionMessageLifetimeUsingBlockhash(lifetime,message);message=appendTransactionMessageInstructions(ixs,message);
   const transaction=compileTransaction(message),bytes=getTransactionEncoder().encode(transaction);
@@ -91,7 +93,11 @@ export function validateTradeWire(encoded,{signed=false}={}){
       const keys=Array.from(ix.accountIndices,i=>m.staticAccounts[i]);
       if(keys[0]!==m.staticAccounts[0]||keys[2]!==m.staticAccounts[0]||keys[4]!==SYSTEM||keys[5]!==TOKEN)throw new Error('账户准备只允许当前钱包的标准关联账户');
     }
-    if(program===COMPUTE&&(data?.length!==5||data[0]!==2||new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(1,true)>1400000))throw new Error('计算预算指令无效');
+    if(program===COMPUTE){
+      const limit=data?.length===5&&data[0]===2&&new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(1,true)<=1400000;
+      const zeroPrice=data?.length===9&&data[0]===3&&data.slice(1).every(x=>x===0);
+      if(!limit&&!zeroPrice)throw new Error('计算预算或优先费指令无效');
+    }
   }
   if(signed)validateSignedTransaction(tx,tx,m.staticAccounts[0]);
   return tx;

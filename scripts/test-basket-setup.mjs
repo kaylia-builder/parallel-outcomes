@@ -20,9 +20,9 @@ let storage=null;
 const app=createTrading({rpc,getWallet:()=>({address:owner,connected:false}),sign:()=>{throw Error('Never sign')},loadFresh,storage:{get:async()=>storage,set:async v=>{storage=v}}});
 await app.init();
 const order=await app.prepare({group,values:['1','2','']});
-assert.equal(order.side,local?'buy':'setup');assert.equal(order.simulation.ok,true);
-if(local){assert.equal(order.legs.length,2);assert.equal(order.missingAccounts,0);}
+assert.ok(['buy','setup'].includes(order.side));if(local)assert.equal(order.side,'buy');assert.equal(order.simulation.ok,true);
+if(order.side==='buy'){assert.equal(order.legs.length,2);assert.equal(order.missingAccounts,0);}
 else{assert.equal(order.totalInput,0);assert.equal(order.legs.length,0);assert.equal(order.setupAccounts.length,4);}
 assert.equal(storage,null);
-const report={environment:local?'isolated-devnet-fork-after-account-setup':'public-devnet-account-setup',group:group.address,slot:order.sourceSlot,side:order.side,legs:order.legs.length,accountCount:order.missingAccounts,bytes:order.byteLength,CU:order.simulation.units,rentLamports:order.accountRent.toString(),feeLamports:order.networkFee.toString(),broadcast:false};
-await writeFile(`verification/basket-${local?'prepared-fork':'setup-live'}.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+const report={environment:local?'isolated-devnet-fork-after-account-setup':order.side==='buy'?'public-devnet-prepared-basket':'public-devnet-account-setup',group:group.address,slot:order.sourceSlot,side:order.side,legs:order.legs.length,accountCount:order.missingAccounts,bytes:order.byteLength,CU:order.simulation.units,rentLamports:order.accountRent.toString(),feeLamports:order.networkFee.toString(),broadcast:false};
+await writeFile(`verification/basket-${local?'prepared-fork':order.side==='buy'?'prepared-live':'setup-live'}.json`,JSON.stringify(report,null,2));console.log(JSON.stringify(report));

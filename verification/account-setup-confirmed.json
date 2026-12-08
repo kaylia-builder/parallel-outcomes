@@ -1,0 +1,29 @@
+{
+  "signature": "3XsYVLtkWDkVK3wWo7gtNk1bLbqCQDSH1GJaoJsbgVLRMzxMaeNi6wV8NC3HhXxvAsPMnHyriWndyw3WEi7tCbg7",
+  "cluster": "devnet",
+  "slot": 530784457,
+  "err": null,
+  "feeLamports": 5000,
+  "owner": "6hTtcAESiCfEJnqHFXfv7Tc5pMb8WpUKrVCfpihsriSd",
+  "ownerSpendLamports": 3022900,
+  "instructions": 6,
+  "tokenBalanceChanges": [
+    {
+      "mint": "AxYYpJBwgLtJskTzD4uSp45MTJU1a5xECkiGqwy2CJmo",
+      "amount": "0"
+    },
+    {
+      "mint": "HApNzxdkng9G6421cWwf5uDeCsNpE5rjRQBKCjSdYGq7",
+      "amount": "0"
+    },
+    {
+      "mint": "9MJDoPD29ycGCgHE4sMRKwdq4rqD1JuypDwdsEPZjDKK",
+      "amount": "0"
+    },
+    {
+      "mint": "6qy4u5FKPf4frc2HkCtkLi6FKT9oJ9JxwGo5NCYg1zs",
+      "amount": "0"
+    }
+  ],
+  "confirmation": "confirmed"
+}
