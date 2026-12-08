@@ -27,10 +27,12 @@
     "@capacitor/preferences": "^9.0.2",
     "@capacitor/share": "^9.0.2",
     "@capacitor/status-bar": "^9.0.2",
+    "@polymarket/client": "0.21.0",
     "@solana/kit": "^8.6.0",
     "@solana/kit-plugin-wallet": "^0.23.0",
     "bs58": "^6.0.0",
-    "tweetnacl": "^1.0.3"
+    "tweetnacl": "^1.0.3",
+    "viem": "2.58.10"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.0.0",

@@ -11,6 +11,7 @@ import {routeFromHash} from './navigation.js';
 import {createAutoSync,singleFlight} from './auto-sync.js';
 import {createBrowseUI} from './browse-ui.js';
 import {SOURCES} from './market-sources.js';
+import {createBrokerUI} from './broker-ui.js';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n=(v,d=4)=>Number(v).toLocaleString('en-US',{maximumFractionDigits:d}),raw=v=>n(Number(v)/1e6,6),sol=v=>n(Number(v)/1e9,9),signed=v=>(Number(v)>0?'+':'')+n(v,6);
@@ -33,6 +34,7 @@ const service=createTrading({rpc:devnetRpc,getWallet:getWalletState,sign:signDev
 all('[data-page]').forEach(x=>x.hidden=x.dataset.page!==routeFromHash(location.hash).page);
 await initializeNative();
 const browse=createBrowseUI();
+const brokerUI=createBrokerUI();
 const selectedSource=()=>$('#market-source').value;
 const refreshCatalog=()=>selectedSource()==='pm'?refreshGroups():browse.refreshCatalog();
 function updateTradeControls(){
@@ -191,21 +193,23 @@ function updateSourceHeader(){
   $('#network-name').textContent=source==='pm'?'Solana · pm-AMM':meta.name;
   tag.textContent=source==='pm'?'Devnet':'只读';tag.title=meta.network+' · '+meta.asset;if(source==='pm')tag.href='#/wallet';else tag.removeAttribute('href');
   const offline=navigator.onLine===false;$('#connection-dot').classList.toggle('offline',offline);
+  if(route.page==='broker'){$('#network-name').textContent=route.source==='kalshi'?'Kalshi':'Polymarket';tag.textContent=route.source==='kalshi'?'Demo':'实盘';tag.title=route.source==='kalshi'?'模拟 USD':'Polymarket · pUSD';tag.removeAttribute('href');}
   const key=route.page==='browse'?'source-detail':route.page==='trade'?'quote':source==='pm'?'catalog':'sources',delayed=sync?.getState(key)?.failures>0;
-  $('#sync-state').textContent=offline?'离线 · 上次数据':delayed?'更新延迟 · 重试中':'自动同步';
+  $('#sync-state').textContent=offline?'离线 · 上次数据':route.page==='broker'?'独立平台账户':delayed?'更新延迟 · 重试中':'自动同步';
   for(const o of $('#market-filter').options)o.disabled=source!=='pm'&&!['open','all'].includes(o.value);
 }
 async function navigate(scroll=true){
   const route=routeFromHash(location.hash),version=++routeVersion;
   if(!service.getState().busy&&$('#order-dialog').open){$('#order-dialog').close();preview=null;}
-  all('[data-page]').forEach(x=>x.hidden=x.dataset.page!==route.page);all('[data-nav]').forEach(x=>{if(x.dataset.nav===route.page||(['trade','browse'].includes(route.page)&&x.dataset.nav==='markets'))x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});
+  all('[data-page]').forEach(x=>x.hidden=x.dataset.page!==route.page);all('[data-nav]').forEach(x=>{if(x.dataset.nav===route.page||(['trade','browse'].includes(route.page)&&x.dataset.nav==='markets')||(route.page==='broker'&&x.dataset.nav==='wallet'))x.setAttribute('aria-current','page');else x.removeAttribute('aria-current');});
   if(route.page==='browse')$('#market-source').value=route.source;
   if(route.page==='trade')$('#market-source').value='pm';
   updateSourceHeader();
-  document.title=`${{markets:'市场',trade:'交易',browse:'行情',portfolio:'持仓',activity:'记录',wallet:'钱包'}[route.page]} · 平行`;
+  document.title=`${{markets:'市场',trade:'交易',browse:'行情',broker:'平台交易',portfolio:'持仓',activity:'记录',wallet:'钱包'}[route.page]} · 平行`;
   if(scroll)window.scrollTo({top:0,behavior:'instant'});
   if(route.page==='trade')await openTrade(route.market,version);
   else if(route.page==='browse')await browse.open(route);
+  else if(route.page==='broker')await brokerUI.open(route);
   else if(route.page==='portfolio')await renderPortfolio();
   else if(route.page==='wallet')renderWallet();
   else if(route.page==='activity'){await service.init();renderActivity();}
@@ -243,7 +247,7 @@ window.addEventListener('parallel-wallet',()=>{
 window.addEventListener('storage',e=>{if(e.key===JOURNAL_KEY)void service.init().catch(err=>notify(err.message));});
 try{await service.init();ready=true;}catch(e){notify(e.message);}
 await initializeWallet();renderWallet();
-if(routeFromHash(location.hash).page!=='browse'){try{await refreshGroups();}catch{/* Page shows the real RPC failure. */}}
+if(!['browse','broker'].includes(routeFromHash(location.hash).page)){try{await refreshGroups();}catch{/* Page shows the real RPC failure. */}}
 await navigate(false);
 setInterval(()=>{
   if(document.visibilityState!=='visible')return;
@@ -253,7 +257,7 @@ setInterval(()=>{
 },15000);
 
 sync=createAutoSync({visible:()=>document.visibilityState==='visible',online:()=>navigator.onLine!==false,
-  blocked:()=>preparing||service.getState().busy||$('#order-dialog').open,
+  blocked:()=>preparing||service.getState().busy||brokerUI.isBusy()||$('#order-dialog').open||$('#broker-dialog').open,
   jobs:[
     {key:'catalog',interval:60000,enabled:()=>routeFromHash(location.hash).page==='portfolio'||(selectedSource()==='pm'&&['markets','trade'].includes(routeFromHash(location.hash).page)),run:refreshGroups},
     {key:'quote',interval:15000,enabled:()=>routeFromHash(location.hash).page==='trade',run:syncTrade},

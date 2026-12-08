@@ -1,3 +1,4 @@
+import {kalshiRequest} from './src/broker-policy.js';
 import {sourceRequest,normalizeSource} from './src/market-sources.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -17,6 +18,14 @@ createServer(async (req, res) => {
       let payload;try{payload=normalizeRpc(input);}catch{res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Unsupported Devnet trading request'}));return;}
       const upstream=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
       res.writeHead(upstream.status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(await upstream.text());return;
+    }
+    if(pathname==='/api/broker/kalshi'){
+      if(req.method!=='POST'){res.writeHead(405).end();return;}
+      if(req.headers.origin!=='http://'+req.headers.host){res.writeHead(403).end();return;}
+      let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>12000){res.writeHead(413).end();return;}}
+      let options;try{options=kalshiRequest(JSON.parse(raw));}catch(e){res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:e.message}));return;}
+      const {url:target,...init}=options,r=await fetch(target,{...init,signal:AbortSignal.timeout(20000)}),body=await r.text();
+      res.writeHead(r.status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(body);return;
     }
     if(pathname.startsWith('/api/markets/')) {
       if(req.method!=='GET'){res.writeHead(405).end();return;}

@@ -20,7 +20,7 @@ Solana Devnet 的多结果交易工具。比较已有持仓与新订单在每种
 
 pm-AMM 目录每 60 秒同步、当前事件报价每 15 秒同步、钱包每 30 秒同步；恢复前台或联网后尝试重新同步。报价更新保留订单输入，预览与签名期间暂停后台同步，签名前重新模拟。
 
-市场来源菜单新增 Kalshi（美联储决议系列）和 Polymarket（热门完整多结果事件）公开行情，仅支持浏览与参考组合，不使用 Solana 余额、不提供应用内下单。非互斥结果只展示行情，缺失结果不静默删腿。各来源能力、接口与限制见 [SOURCES.md](SOURCES.md)。
+市场来源菜单新增 Kalshi（美联储决议系列）和 Polymarket（热门完整多结果事件）公开行情，并提供独立的平台账户交易入口。Kalshi 当前使用 Demo 开发者 API；Polymarket 使用已有账户的 EVM 钱包授权。非互斥结果只展示行情，缺失结果不静默删腿。各来源能力、接口与限制见 [SOURCES.md](SOURCES.md)。
 
 ## 使用
 
@@ -41,7 +41,7 @@ npm run check
 npm run ios:sync
 ```
 
-54 项自动测试通过；隔离 Surfpool 分叉通过双腿买卖、第二腿失败原子回滚、官方裁定同步和领取模拟。测试不签名、不广播真实交易。本轮实际验收见 [ACCEPTANCE.md](ACCEPTANCE.md)，实现范围见 [AUDIT.md](AUDIT.md)。
+60 项自动测试通过；隔离 Surfpool 分叉通过双腿买卖、第二腿失败原子回滚、官方裁定同步和领取模拟。测试不签名、不广播真实交易。本轮实际验收见 [ACCEPTANCE.md](ACCEPTANCE.md)，实现范围见 [AUDIT.md](AUDIT.md)。
 
 **真实 Phantom 签名成交与领取、iOS 真机回跳仍待用户有测试币后验收。** 公网发布或模拟成功不等于真实成交。
 
@@ -55,7 +55,7 @@ npm run deploy:cloudflare
 
 ## 交易边界
 
-- AMM 即时交易，不提供限价挂单。组合单笔原子执行，超过字节或计算量上限会阻止，不自动拆单。
+- pm-AMM 使用即时交易，不提供限价挂单；外部平台入口使用独立限价订单。组合单笔原子执行，超过字节或计算量上限会阻止，不自动拆单。
 - 每笔交易先检查资金和模拟，再由用户在 Phantom 确认。签名内容必须与模拟消息相同。
 - `claim_winnings` 全额销毁该市场的 YES / NO，获胜份额兑付，空账户可能关闭返还租金。
 - 市场由创建者 authority 人工裁定，没有预言机或争议机制。
@@ -65,3 +65,5 @@ npm run deploy:cloudflare
 ## 来源
 
 采用 Solana Kit 和 Wallet Standard；官方 pm-AMM SDK 0.2.0 的 MIT 数学、账户布局和指令 schema 见 [src/vendor/README.md](src/vendor/README.md)。
+
+平台交易接入与验收边界见 [BROKER-INTEGRATION.md](BROKER-INTEGRATION.md)。代码与入口已实现，真实平台账户授权、成交和撤单仍待用户验收。

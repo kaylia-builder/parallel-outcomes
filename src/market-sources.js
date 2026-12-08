@@ -1,5 +1,5 @@
 import {normalizeKalshiEvent} from './market-model.js';
-export const SOURCES={pm:{name:'pm-AMM',network:'Solana Devnet',asset:'mUSDC',capability:'可交易'},kalshi:{name:'Kalshi',network:'Kalshi',asset:'USD',capability:'只读'},polymarket:{name:'Polymarket',network:'Polymarket',asset:'USD 报价',capability:'只读'}};
+export const SOURCES={pm:{name:'pm-AMM',network:'Solana Devnet',asset:'mUSDC',capability:'可交易'},kalshi:{name:'Kalshi',network:'Kalshi',asset:'USD',capability:'只读'},polymarket:{name:'Polymarket',network:'Polymarket',asset:'USD 报价',capability:'钱包交易'}};
 const probability=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1?Number(v):null;
 const arr=s=>{try{return Array.isArray(s)?s:JSON.parse(s);}catch{return null;}};
 const text=s=>typeof s==='string'?s.slice(0,20000):'';

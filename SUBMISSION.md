@@ -14,6 +14,8 @@ The scenario comparison incorporates existing holdings and the proposed trade's 
 
 ## Validation and limitations
 
-54 automated tests pass. Isolated local forks of the real Devnet program simulate two-leg buys/sells, atomic rejection on second-leg slippage failure, and resolution cascade plus winnings claims. No actual user-wallet fill, real-device Phantom callback, or real user-wallet claim has been verified yet. Demo users need Devnet SOL and the protocol-specific mUSDC.
+60 automated tests pass. Isolated local forks of the real Devnet program simulate two-leg buys/sells, atomic rejection on second-leg slippage failure, and resolution cascade plus winnings claims. No actual user-wallet fill, real-device Phantom callback, or real user-wallet claim has been verified yet. Demo users need Devnet SOL and the protocol-specific mUSDC.
 
 Baskets remain subject to single-transaction size/CU limits and are never silently split. Resolution is manual by the market authority. Activity is device-local, not an all-chain history index. GitHub remains private; its visibility must be addressed before any requirement for public code can be claimed satisfied. No user count, volume, revenue, submission receipt, or video is claimed.
+
+External trading adapters: Kalshi Demo developer API and Polymarket production EVM SDK account flows are implemented behind explicit user connection/preview/confirmation. No user platform account authentication, live fill or cancellation has been verified; see BROKER-INTEGRATION.md. Solana Devnet mUSDC execution remains separate.

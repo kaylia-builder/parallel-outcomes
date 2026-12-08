@@ -1,3 +1,4 @@
+import {kalshiRequest} from './src/broker-policy.js';
 import {sourceRequest,normalizeSource} from './src/market-sources.js';
 import assets from 'parallel:assets';
 import { normalizeRpc } from './src/rpc-policy.js';
@@ -14,6 +15,14 @@ export default {
         let payload;try{payload=normalizeRpc(JSON.parse(text));}catch{return json({error:'Unsupported Devnet trading request'},400);}
         const response=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
         return new Response(await response.text(),{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+      }
+      if(url.pathname==='/api/broker/kalshi'){
+        if(request.method!=='POST')return json({error:'POST required'},405);
+        if(request.headers.get('Origin')!==url.origin)return json({error:'Origin mismatch'},403);
+        const raw=await request.text();if(raw.length>12000)return json({error:'Request too large'},413);
+        let options;try{options=kalshiRequest(JSON.parse(raw));}catch(e){return json({error:e.message},400);}
+        const {url:target,...init}=options,r=await fetch(target,{...init,signal:AbortSignal.timeout(20000)});
+        return new Response(await r.text(),{status:r.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
       }
       if(url.pathname.startsWith('/api/markets/')){
         if(request.method!=='GET')return json({error:'GET required'},405);
