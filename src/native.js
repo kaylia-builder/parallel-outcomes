@@ -1,3 +1,4 @@
+import { App } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
 import { Preferences } from '@capacitor/preferences';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
@@ -41,6 +42,7 @@ export async function initializeNative() {
   // Optional presentation plugins must never prevent the trading UI from loading.
   await Promise.allSettled([
     StatusBar.setStyle({style:Style.Light}),
+    App.addListener('appStateChange',({isActive})=>{if(isActive)window.dispatchEvent(new Event('parallel-resume'));}),
     Keyboard.addListener('keyboardWillShow',()=>document.documentElement.classList.add('keyboard-open')),
     Keyboard.addListener('keyboardWillHide',()=>document.documentElement.classList.remove('keyboard-open'))
   ]);

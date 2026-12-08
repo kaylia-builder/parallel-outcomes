@@ -1,3 +1,4 @@
+import {sourceRequest,normalizeSource} from './src/market-sources.js';
 import assets from 'parallel:assets';
 import { normalizeRpc } from './src/rpc-policy.js';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -13,6 +14,13 @@ export default {
         let payload;try{payload=normalizeRpc(JSON.parse(text));}catch{return json({error:'Unsupported Devnet trading request'},400);}
         const response=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
         return new Response(await response.text(),{status:response.status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+      }
+      if(url.pathname.startsWith('/api/markets/')){
+        if(request.method!=='GET')return json({error:'GET required'},405);
+        const match=url.pathname.match(/^\/api\/markets\/(kalshi|polymarket)(?:\/([A-Za-z0-9-]+))?$/);if(!match)return json({error:'Unsupported source'},400);
+        let target;try{target=sourceRequest(match[1],match[2]||null);}catch{return json({error:'Unsupported event'},400);}
+        const r=await fetch(target,{signal:AbortSignal.timeout(20000)});if(!r.ok)return json({error:'Market source unavailable'},502);
+        return json(normalizeSource(match[1],await r.json(),match[2]||null));
       }
       if(url.pathname.startsWith('/api/kalshi/')){
         let target;if(url.pathname==='/api/kalshi/events')target='https://external-api.kalshi.com/trade-api/v2/events?series_ticker=KXFEDDECISION&status=open&with_nested_markets=true&limit=30';

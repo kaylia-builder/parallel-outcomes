@@ -1,3 +1,4 @@
+import {sourceRequest,normalizeSource} from './src/market-sources.js';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
@@ -16,6 +17,14 @@ createServer(async (req, res) => {
       let payload;try{payload=normalizeRpc(input);}catch{res.writeHead(400,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Unsupported Devnet trading request'}));return;}
       const upstream=await fetch('https://api.devnet.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
       res.writeHead(upstream.status,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(await upstream.text());return;
+    }
+    if(pathname.startsWith('/api/markets/')) {
+      if(req.method!=='GET'){res.writeHead(405).end();return;}
+      const match=pathname.match(/^\/api\/markets\/(kalshi|polymarket)(?:\/([A-Za-z0-9-]+))?$/);let target;
+      try{if(!match)throw new Error('source');target=sourceRequest(match[1],match[2]||null);}catch{res.writeHead(400).end();return;}
+      const r=await fetch(target,{signal:AbortSignal.timeout(20000)});if(!r.ok)throw new Error('Market source unavailable');
+      const result=JSON.stringify(normalizeSource(match[1],await r.json(),match[2]||null));
+      res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'}).end(result);return;
     }
     if(pathname.startsWith('/api/kalshi/')) {
       let target;
@@ -36,5 +45,5 @@ createServer(async (req, res) => {
     res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
     res.setHeader('Cache-Control', 'no-cache');
     res.end(await readFile(file));
-  } catch(error) {if(req.url.startsWith('/api/'))res.writeHead(502,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Upstream market data unavailable'}));else res.writeHead(404).end('Not found');}
+  } catch(error) {if(res.headersSent){res.end();return;}if(req.url.startsWith('/api/'))res.writeHead(502,{'Content-Type':'application/json'}).end(JSON.stringify({error:'Upstream market data unavailable'}));else res.writeHead(404).end('Not found');}
 }).listen(port, '127.0.0.1', () => console.log(`Local: http://localhost:${port}`));
