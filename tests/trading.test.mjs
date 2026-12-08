@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import nacl from 'tweetnacl';
 import bs58 from 'bs58';
 import fixture from './fixtures/pm-devnet.json' with {type:'json'};
-import {decodeAccount,COLLATERAL} from '../src/pm-model.js';
-import {buildTradePlan,compileTrade,validateSignedTransaction,validateTradeWire,TOKEN,associatedToken} from '../src/trade-model.js';
-import {createTrading,classifyStatus,inspectAta} from '../src/trading.js';
+import {decodeAccount,COLLATERAL,PROGRAM} from '../src/pm-model.js';
+import {buildTradePlan,compileTrade,validateSignedTransaction,validateTradeWire,TOKEN,ATA,associatedToken} from '../src/trade-model.js';
+import {getCompiledTransactionMessageDecoder} from '@solana/kit';
+import {createTrading,classifyStatus,inspectAta,computeLimitFailure} from '../src/trading.js';
 import {normalizeRpc} from '../src/rpc-policy.js';
 const at=Date.parse(fixture.fetchedAt),now=Math.floor(at/1000);
 const key=nacl.sign.keyPair(),owner=bs58.encode(key.publicKey);
@@ -17,6 +18,7 @@ async function harness(options={}){
   const {group,markets}=data();let clock=at,journal=null,signCount=0,sendCount=0,simCount=0,connected=true,stage='pending';
   const plan=await buildTradePlan({group,markets,owner,values:['1','1',''],now});
   const accountMap=new Map(plan.atas.map(a=>[a.address,token(a,a.owner===owner&&a.mint===COLLATERAL?BigInt(options.funds??1000000000):1000000000n)]));
+  if(options.missingOutcomeAccounts)for(const a of plan.atas)if(a.owner===owner&&a.mint!==COLLATERAL)accountMap.delete(a.address);
   const rpc=async(method,p)=>{
     switch(method){
       case 'getMultipleAccounts':return {value:p[0].map(a=>accountMap.get(a)||null)};
@@ -24,7 +26,7 @@ async function harness(options={}){
       case 'getLatestBlockhash':return {value:{blockhash:lifetime.blockhash,lastValidBlockHeight:100}};
       case 'getMinimumBalanceForRentExemption':return 2039280;
       case 'getFeeForMessage':return {value:5000};
-      case 'simulateTransaction':simCount++;return {value:{err:options.simError||null,unitsConsumed:500000}};
+      case 'simulateTransaction':simCount++;return {value:options.simulations?.[simCount-1]||{err:options.simError||null,unitsConsumed:500000}};
       case 'sendTransaction':sendCount++;if(options.sendError)throw new Error('network timeout');return bs58.encode(sign(validateTradeWire(p[0])).signatures[owner]);
       case 'getSignatureStatuses':return {value:[stage==='confirmed'?{err:null,confirmationStatus:'confirmed'}:null]};
       case 'getBlockHeight':return 90;
@@ -85,4 +87,47 @@ test('RPC policy denies arbitrary methods and unsigned broadcasting; token accou
   const h=await harness(),tx=compileTrade(h.plan,[],lifetime);assert.throws(()=>normalizeRpc({method:'sendTransaction',params:[tx.wireBase64]}),/签名无效/);
   const a=h.plan.atas[0];assert.equal(inspectAta(token(a,3n),a),3n);assert.throws(()=>inspectAta(token({...a,mint:TOKEN}),a),/mint/);
   assert.equal(await associatedToken(owner,COLLATERAL),h.plan.userCollateral);
+});
+
+const computeExhausted={err:{InstructionError:[6,'ProgramFailedToComplete']},unitsConsumed:1400000,logs:['Program failed: exceeded CUs meter at BPF instruction']};
+test('compute classification requires a budget error, not any failed program',()=>{
+  assert.equal(computeLimitFailure(computeExhausted),true);
+  assert.equal(computeLimitFailure({err:{InstructionError:[6,'ProgramFailedToComplete']},unitsConsumed:900000,logs:['panic']}),false);
+  assert.equal(computeLimitFailure({err:null,unitsConsumed:1400000,logs:computeExhausted.logs}),false);
+});
+test('compute-heavy first basket offers only own account setup, never partial orders',async()=>{
+  const h=await harness({missingOutcomeAccounts:true,simulations:[computeExhausted,{err:null,unitsConsumed:80000}]});
+  const setup=await h.app.prepare({group:h.group,values:['1','1','']});
+  assert.equal(setup.side,'setup');assert.equal(setup.legs.length,0);assert.equal(setup.setupAccounts.length,4);assert.equal(setup.totalInput,0);assert.equal(setup.protocolFee,0);
+  assert.ok(setup.setupAccounts.every(a=>a.owner===owner));assert.equal(setup.accountRent,4n*2039280n);
+  const wire=validateTradeWire(setup.wireBase64),msg=getCompiledTransactionMessageDecoder().decode(wire.messageBytes);
+  const programs=msg.instructions.map(i=>msg.staticAccounts[i.programAddressIndex]);
+  assert.equal(programs.includes(PROGRAM),false);assert.equal(programs.filter(p=>p===ATA).length,4);
+  assert.deepEqual(h.counts(),{signCount:0,sendCount:0,simCount:2});
+  const entry=await h.app.execute(setup);assert.equal(entry.side,'setup');assert.equal(entry.setupAccounts.length,4);
+  await assert.rejects(h.app.prepare({group:h.group,values:['1','1','']}),/待确认/);
+  h.confirm();await h.app.check(entry.signature);
+  for(const a of setup.setupAccounts)h.accountMap.set(a.address,token(a,0n));
+  const basket=await h.app.prepare({group:h.group,values:['1','1','']});
+  assert.equal(basket.side,'buy');assert.equal(basket.legs.length,2);assert.equal(basket.missingAccounts,0);assert.equal(basket.accountRent,0n);
+  assert.equal(h.counts().sendCount,1,'account preparation must not auto-send the orders');
+});
+test('an account-only wire cannot initialize another owner or be compute-only',async()=>{
+  const {group,markets}=data(),plan=await buildTradePlan({group,markets,owner,values:['1','1',''],now});
+  const setup={...plan,legs:[]};
+  const foreign=plan.atas.find(a=>a.owner!==owner);
+  assert.throws(()=>validateTradeWire(compileTrade(setup,[foreign],lifetime).wireBase64),/当前钱包/);
+  assert.throws(()=>validateTradeWire(compileTrade(setup,[],lifetime).wireBase64),/只允许/);
+});
+test('budget exhaustion after setup remains blocked, not split or marked ready',async()=>{
+  const h=await harness({simulations:[computeExhausted]});
+  await assert.rejects(h.app.prepare({group:h.group,values:['1','1','']}),/140 万 CU/);
+  assert.deepEqual(h.counts(),{signCount:0,sendCount:0,simCount:1});
+});
+test('failed setup simulation or unrelated program failure never yields a signable order',async()=>{
+  for(const simulations of [[computeExhausted,{err:{InstructionError:[1,'InvalidAccountData']},unitsConsumed:10}],[{err:{InstructionError:[6,'ProgramFailedToComplete']},unitsConsumed:900000,logs:['panic']}]] ){
+    const h=await harness({missingOutcomeAccounts:true,simulations});
+    await assert.rejects(h.app.prepare({group:h.group,values:['1','1','']}),/模拟失败/);
+    assert.equal(h.counts().signCount,0);assert.equal(h.counts().sendCount,0);
+  }
 });

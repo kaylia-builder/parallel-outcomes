@@ -5,6 +5,9 @@ import {readJournal,pruneJournal,withJournalLock} from './trade-journal.js';
 import { TOKEN, buildTradePlan, buildClaimPlan, compileTrade, parseTokenAccounts, associatedToken, validateSignedTransaction } from './trade-model.js';
 
 function safeAmount(value,label){if(!Number.isSafeInteger(value)||value<0)throw new Error(`${label} 返回无效`);return BigInt(value);}
+export function computeLimitFailure(value){
+  return !!value?.err&&(value.err==='ComputationalBudgetExceeded'||value.err?.InstructionError?.[1]==='ComputationalBudgetExceeded'||(value.unitsConsumed===1400000&&value.logs?.some(x=>typeof x==='string'&&/exceeded CUs meter|computational budget exceeded/i.test(x))));
+}
 export function inspectAta(account,expected){
   if(!account)return null;
   if(account.owner!==TOKEN||account.executable!==false||account.data?.[1]!=='base64')throw new Error('关联 token 账户 owner 或编码不匹配');
@@ -39,7 +42,7 @@ export function createTrading({rpc,getWallet,sign,loadFresh,storage,now=()=>Date
     if(journal.some(x=>x.owner===wallet.address&&x.state==='pending'))throw new Error('存在待确认交易，请先检查链上状态，不能重复下单');
     const snapshot=await loadFresh(group,{allowClosed:side==='claim'});
     const {markets,slot}=snapshot;group=snapshot.group||group;
-    const plan=await (side==='claim'?buildClaimPlan:buildTradePlan)({group,markets,owner:wallet.address,values,side,tokenSide,slippageBps,now:Math.floor(now()/1000)});
+    let plan=await (side==='claim'?buildClaimPlan:buildTradePlan)({group,markets,owner:wallet.address,values,side,tokenSide,slippageBps,now:Math.floor(now()/1000)});
     const [accounts,sol,latest,rent]=await Promise.all([
       rpc('getMultipleAccounts',[plan.atas.map(a=>a.address)]),rpc('getBalance',[plan.owner]),rpc('getLatestBlockhash',[]),rpc('getMinimumBalanceForRentExemption',[165])
     ]);
@@ -57,16 +60,30 @@ export function createTrading({rpc,getWallet,sign,loadFresh,storage,now=()=>Date
       plan.totalOutput=plan.legs.reduce((n,l)=>n+l.out,0);plan.totalMinOutput=plan.totalOutput;
     }
     const life=latest?.value;if(!life||typeof life.blockhash!=='string'||!Number.isSafeInteger(life.lastValidBlockHeight))throw new Error('交易 blockhash 无效');
-    const compiled=compileTrade(plan,missing,{blockhash:life.blockhash,lastValidBlockHeight:BigInt(life.lastValidBlockHeight)});
-    const feeResult=await rpc('getFeeForMessage',[compiled.messageBase64]);
+    const lifetime={blockhash:life.blockhash,lastValidBlockHeight:BigInt(life.lastValidBlockHeight)};
+    let compiled=compileTrade(plan,missing,lifetime);
+    let feeResult=await rpc('getFeeForMessage',[compiled.messageBase64]);
     if(feeResult?.value===null)throw new Error('blockhash 已失效，请重新预览');
-    const networkFee=safeAmount(feeResult?.value,'网络费用'),accountRent=safeAmount(rent,'账户租金')*BigInt(missing.length);
+    let networkFee=safeAmount(feeResult?.value,'网络费用'),accountRent=safeAmount(rent,'账户租金')*BigInt(missing.length),missingAccounts=missing.length;
     if(safeAmount(sol?.value,'SOL 余额')<networkFee+accountRent)throw new Error('SOL 余额不足以支付网络费和账户租金。');
-    const simulation=await rpc('simulateTransaction',[compiled.wireBase64]);
-    if(!simulation?.value||simulation.value.err)throw new Error('交易模拟失败：'+JSON.stringify(simulation?.value?.err||'无有效模拟结果'));
+    let simulation=await rpc('simulateTransaction',[compiled.wireBase64]);
+    if(computeLimitFailure(simulation?.value)&&plan.legs.length>1&&side!=='claim'){
+      const ownMissing=missing.filter(a=>a.owner===plan.owner);
+      if(!ownMissing.length)throw new Error('这组订单超过单笔 140 万 CU 上限，请减少结果数量；不会自动拆单。');
+      // Account setup changes no market exposure. The actual orders remain one atomic transaction.
+      const setupAccounts=ownMissing.map(a=>{const leg=plan.legs.find(l=>l.yesMint===a.mint||l.noMint===a.mint);return {...a,name:leg?`${leg.name} · ${leg.yesMint===a.mint?'YES':'NO'}`:'mUSDC'};});
+      plan={...plan,side:'setup',legs:[],setupAccounts,totalInput:0,totalOutput:0,totalMinOutput:0,protocolFee:0};
+      compiled=compileTrade(plan,ownMissing,lifetime);
+      feeResult=await rpc('getFeeForMessage',[compiled.messageBase64]);
+      if(feeResult?.value===null)throw new Error('blockhash 已失效，请重新预览');
+      networkFee=safeAmount(feeResult?.value,'网络费用');accountRent=safeAmount(rent,'账户租金')*BigInt(ownMissing.length);missingAccounts=ownMissing.length;
+      if(safeAmount(sol?.value,'SOL 余额')<networkFee+accountRent)throw new Error('SOL 余额不足以准备交易账户。');
+      simulation=await rpc('simulateTransaction',[compiled.wireBase64]);
+    }
+    if(!simulation?.value||simulation.value.err)throw new Error((plan.side==='setup'?'账户准备':'交易')+'模拟失败：'+JSON.stringify(simulation?.value?.err||'无有效模拟结果'));
     if(!Number.isSafeInteger(simulation.value.unitsConsumed)||simulation.value.unitsConsumed>1400000)throw new Error('组合计算量超过单笔上限');
     if(getWallet().address!==plan.owner)throw new Error('预览时钱包已变化，请重试');
-    const order={...plan,...compiled,sourceSlot:slot,networkFee,accountRent,missingAccounts:missing.length,simulation:{ok:true,units:simulation.value.unitsConsumed},lastValidBlockHeight:life.lastValidBlockHeight,preparedAt:now()};
+    const order={...plan,...compiled,sourceSlot:slot,networkFee,accountRent,missingAccounts,simulation:{ok:true,units:simulation.value.unitsConsumed},lastValidBlockHeight:life.lastValidBlockHeight,preparedAt:now()};
     prepared.add(order);return order;
   }
   async function executeInternal(order){
@@ -86,7 +103,7 @@ export function createTrading({rpc,getWallet,sign,loadFresh,storage,now=()=>Date
       if(getWallet().address!==order.owner||!getWallet().connected)throw new Error('钱包已断开或切换，本次不广播');
       const signature=validateSignedTransaction(order.transaction,signed,order.owner);
       if(now()-order.preparedAt>180000)throw new Error('钱包确认耗时过长，请重新预览，尚未广播');
-      entry={signature,owner:order.owner,cluster:'devnet',group:order.group,groupName:order.groupName,side:order.side,tokenSide:order.tokenSide,legs:order.legs.map(({market,name,amount,minOut,yesMint,noMint,tokenSide})=>({market,name,amount,minOut,yesMint,noMint,tokenSide})),state:'pending',createdAt:new Date(now()).toISOString(),lastValidBlockHeight:String(order.lastValidBlockHeight)};
+      entry={signature,owner:order.owner,cluster:'devnet',group:order.group,groupName:order.groupName,side:order.side,tokenSide:order.tokenSide,legs:order.legs.map(({market,name,amount,minOut,yesMint,noMint,tokenSide})=>({market,name,amount,minOut,yesMint,noMint,tokenSide})),...(order.side==='setup'?{setupAccounts:order.setupAccounts}:{}),state:'pending',createdAt:new Date(now()).toISOString(),lastValidBlockHeight:String(order.lastValidBlockHeight)};
       journal.push(entry);journal=pruneJournal(journal);await persist(); // Never broadcast if the retry guard cannot be saved.
       prepared.delete(order);
       const bytes=getTransactionEncoder().encode(signed),wire=btoa(String.fromCharCode(...bytes));

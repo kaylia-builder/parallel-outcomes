@@ -21,7 +21,7 @@ const link=(kind,key,label)=>`<a href="${explorer(kind,key)}" target="_blank" re
 const empty=(title,text,wallet=false)=>`<div class="empty-state"><h2>${esc(title)}</h2><p>${esc(text)}</p>${wallet?'<a href="#/wallet">前往钱包</a>':''}</div>`;
 const status=g=>g.resolved?'resolved':g.endTs.toNumber()*1000<=Date.now()?'awaiting':'open';
 const statusText=s=>({open:'交易中',awaiting:'待裁定',resolved:'已裁定'}[s]);
-const sideName=s=>({buy:'买入',sell:'卖出',claim:'领取'}[s]||s);
+const sideName=s=>({buy:'买入',sell:'卖出',claim:'领取',setup:'准备账户'}[s]||s);
 let groups=[],group=null,loaded=null,assets=null,holdings=new Map(),book=null,routeVersion=0,assetVersion=0,side='buy',tokenSide='yes',preview=null,preparing=false,ready=false,polling=false,lastOwner=null,exportData=null,catalogFetchedAt=null,sync=null,lastCatalogStatus=null;
 const drafts=new Map();
 const draftKey=()=>`${group?.address}:${side}:${tokenSide}`;
@@ -70,7 +70,7 @@ async function refreshAssets(){
     const nextHoldings=await deriveHoldings(markets,next);if(owner!==getWalletState().address||version!==assetVersion)return;
     next.availableCollateral=next.byAddress.get(await associatedToken(owner,COLLATERAL))||0n;
     if(owner!==getWalletState().address||version!==assetVersion)return;
-    assets=next;holdings=nextHoldings;setError('#wallet-error','');renderWallet();if(loaded)renderTradeSummary();
+    assets=next;holdings=nextHoldings;setError('#wallet-error','');renderWallet();if(loaded)renderTradeSummary(false);
   }catch(e){if(version!==assetVersion)return;assets=null;holdings=new Map();renderWallet();setError('#wallet-error','余额读取失败：'+e.message);throw e;}
 }
 function renderWallet(){
@@ -157,7 +157,7 @@ function renderActivity(){
   const owner=getWalletState().address,filter=$('#activity-filter').value;
   if(!owner){$('#activity-list').innerHTML=empty('连接钱包后查看记录','连接钱包查看记录。',true);return;}
   const items=service.getState().journal.filter(x=>x.owner===owner&&(filter==='all'||x.state===filter)).slice().reverse();
-  $('#activity-list').innerHTML=items.length?items.map(x=>{const changes=actualTokenChanges(x),cash=changes?.get(COLLATERAL);return `<article class="activity-card"><div class="record-head"><div><h2>${esc(x.groupName)} · ${sideName(x.side)} ${x.legs.length} 个结果</h2><small>${esc(date(x.createdAt))}</small></div><span class="tag ${x.state==='pending'?'awaiting':''}">${esc({pending:'待确认',confirmed:'已确认',failed:'执行失败',expired:'已过期'}[x.state])}</span></div><p class="record-message">${esc(x.message||'正在核对链上状态')}</p>${changes?`<div class="fill-list">${cash!==undefined?`<span>实际 mUSDC 变化 ${signed(Number(cash)/1e6)}</span>`:''}${x.legs.map(l=>{const mint=l.tokenSide==='no'?l.noMint:l.yesMint,delta=changes.get(mint);return delta!==undefined?`<span>${esc(l.name)} · ${(l.tokenSide||'yes').toUpperCase()} ${signed(Number(delta)/1e6)}</span>`:'';}).join('')}<span>网络费 ${sol(x.chain.fee)} SOL · slot ${x.chain.slot}</span></div>`:''}<div class="source-links">${link('tx',x.signature,x.signature.slice(0,12)+'…')}${x.state==='pending'?`<button class="text-button" data-check="${esc(x.signature)}">检查确认状态</button>`:''}</div></article>`;}).join(''):empty('暂无交易记录','');
+  $('#activity-list').innerHTML=items.length?items.map(x=>{const changes=actualTokenChanges(x),cash=changes?.get(COLLATERAL);return `<article class="activity-card"><div class="record-head"><div><h2>${esc(x.groupName)} · ${sideName(x.side)} ${x.side==='setup'?(x.setupAccounts?.length||0)+' 个账户':x.legs.length+' 个结果'}</h2><small>${esc(date(x.createdAt))}</small></div><span class="tag ${x.state==='pending'?'awaiting':''}">${esc({pending:'待确认',confirmed:'已确认',failed:'执行失败',expired:'已过期'}[x.state])}</span></div><p class="record-message">${esc(x.message||'正在核对链上状态')}</p>${changes?`<div class="fill-list">${cash!==undefined?`<span>实际 mUSDC 变化 ${signed(Number(cash)/1e6)}</span>`:''}${x.legs.map(l=>{const mint=l.tokenSide==='no'?l.noMint:l.yesMint,delta=changes.get(mint);return delta!==undefined?`<span>${esc(l.name)} · ${(l.tokenSide||'yes').toUpperCase()} ${signed(Number(delta)/1e6)}</span>`:'';}).join('')}<span>网络费 ${sol(x.chain.fee)} SOL · slot ${x.chain.slot}</span></div>`:''}<div class="source-links">${link('tx',x.signature,x.signature.slice(0,12)+'…')}${x.state==='pending'?`<button class="text-button" data-check="${esc(x.signature)}">检查确认状态</button>`:''}</div></article>`;}).join(''):empty('暂无交易记录','');
 }
 function showExport(value,name){exportData={text:JSON.stringify(value,null,2),name};$('#export-json').textContent=exportData.text;$('#export-state').textContent='';$('#export-dialog').showModal();}
 async function prepareOrder(kind,claimGroup=null,index=null){
@@ -169,16 +169,21 @@ async function prepareOrder(kind,claimGroup=null,index=null){
     const vals=kind==='claim'?Array.from({length:g.legCount},(_,i)=>i===index):values();
     const order=await service.prepare({group:g,values:vals,side:kind,tokenSide,slippageBps:Number($('#trade-slippage').value)});
     if(owner!==getWalletState().address)throw new Error('钱包已切换，请重新预览');
-    preview=order;setError(errorId,'');$('#order-title').textContent=`确认${sideName(kind)}`;
+    preview=order;setError(errorId,'');$('#order-title').textContent=`确认${sideName(order.side)}`;
+    $('#order-confirm').textContent=order.side==='setup'?'确认准备账户':'确认并签名';
+    if(order.side==='setup'){
+      $('#order-body').innerHTML=`<p><strong>${esc(order.groupName)}</strong></p><p class="order-network">Solana Devnet · 账户准备</p><p>先创建 ${order.missingAccounts} 个交易账户。此步骤不买卖份额，不扣 mUSDC。</p>${order.setupAccounts.map(a=>`<div class="dialog-leg"><strong>${esc(a.name)}</strong></div>`).join('')}<p>网络费 ${sol(order.networkFee)} SOL · 账户租金 ${sol(order.accountRent)} SOL。</p><p>费用支付者 <code>${esc(order.owner)}</code></p><p>准备确认后，金额草稿会保留。请重新预览组合；实际订单仍在同一笔原子交易中执行。</p><details class="wallet-help"><summary>交易详情</summary><p>计算量 ${order.simulation.units.toLocaleString()} CU · ${order.byteLength}/1232 字节 · slot ${order.sourceSlot}</p></details>`;
+    }else{
     $('#order-body').innerHTML=`<p><strong>${esc(order.groupName)}</strong></p><p class="order-network">Solana Devnet · mUSDC</p><p>${kind==='claim'?'按已公布裁定领取。获胜份额按 1:1 兑付，下面列出的 YES 和 NO 都会销毁；清空的结果账户可能关闭并退回租金。':`${order.legs.length} 个结果 · 原子组合`}</p>${order.legs.map(l=>`<div class="dialog-leg"><strong>${esc(l.name)}</strong>${kind==='claim'?`<span>销毁 YES ${raw(l.burnYes)} + NO ${raw(l.burnNo)}</span><span>预计领取 ${raw(l.out)} mUSDC</span>`:`<span>投入 ${raw(l.amount)} ${kind==='buy'?'mUSDC':l.tokenSide.toUpperCase()} → 预计 ${raw(l.out)} ${kind==='buy'?l.tokenSide.toUpperCase():'mUSDC'}</span><span>最少收到 ${raw(l.minOut)} · 已含协议费 ${raw(l.fee)} mUSDC</span>`}</div>`).join('')}<p>网络费 ${sol(order.networkFee)} SOL · 新建 ${order.missingAccounts} 个账户，租金 ${sol(order.accountRent)} SOL。</p><p>费用支付者 <code>${esc(order.owner)}</code></p><p>${kind==='claim'?'':'滑点 '+n(order.slippageBps/100)+'% · '}检查通过</p><details class="wallet-help"><summary>交易详情</summary><p>计算量 ${order.simulation.units.toLocaleString()} CU · ${order.byteLength}/1232 字节 · slot ${order.sourceSlot}</p><p>任一结果执行失败，整笔交易回滚；网络费可能扣除。</p></details>`;
+    }
     $('#order-state').textContent=getWalletState().connected?'在 Phantom 中确认。':'只读模式，请连接同一钱包。';$('#order-expiry').textContent='预览有效 20 秒';$('#order-confirm').disabled=!getWalletState().connected;$('#order-dialog').showModal();
   }catch(e){setError(errorId,e.message);if(!getWalletState().address)notify('请先连接钱包。');}
   finally{preparing=false;updateTradeControls();}
 }
 async function afterConfirmation(entry){
-  const prefix=`${sideName(entry.side)}交易已在链上确认。`;
+  const prefix=entry.side==='setup'?'账户准备已确认，草稿已保留，请重新预览组合。':`${sideName(entry.side)}交易已在链上确认。`;
   notify(prefix+' 正在刷新余额与市场。');
-  if(group?.address===entry.group){drafts.delete(`${group.address}:${entry.side}:${entry.tokenSide||'yes'}`);}
+  if(entry.side!=='setup'&&group?.address===entry.group){drafts.delete(`${group.address}:${entry.side}:${entry.tokenSide||'yes'}`);}
   try{await refreshAssets();await refreshGroups();await navigate(false);notify(prefix+' 余额已更新。');}catch(e){notify(prefix+' 部分数据刷新失败，请手动刷新：'+e.message);}
   void refreshWalletBalance().catch(()=>{});
 }

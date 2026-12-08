@@ -77,7 +77,8 @@ export function validateTradeWire(encoded,{signed=false}={}){
   const tx=decodeWire(bytes),m=getCompiledTransactionMessageDecoder().decode(tx.messageBytes);
   if(m.version!=='legacy'||m.header.numSignerAccounts!==1)throw new Error('只接受单钱包签名的 legacy 交易');
   const programs=m.instructions.map(ix=>m.staticAccounts[ix.programAddressIndex]);
-  if(!programs.includes(PROGRAM)||programs.some(p=>![PROGRAM,ATA,COMPUTE].includes(p)))throw new Error('只允许 pm-AMM swap 与必要账户初始化');
+  const setupOnly=!programs.includes(PROGRAM)&&programs.includes(ATA)&&programs.every(p=>[ATA,COMPUTE].includes(p));
+  if((!programs.includes(PROGRAM)&&!setupOnly)||programs.some(p=>![PROGRAM,ATA,COMPUTE].includes(p)))throw new Error('只允许 pm-AMM 交易与必要账户准备');
   for(const ix of m.instructions){
     const program=m.staticAccounts[ix.programAddressIndex],data=ix.data;
     if(program===PROGRAM){
@@ -86,6 +87,10 @@ export function validateTradeWire(encoded,{signed=false}={}){
       if(!swap&&!matches('claim_winnings',16,10)&&!matches('resolve_group_leg',9,2))throw new Error('只允许带最少输出的买卖或已裁定结果领取');
     }
     if(program===ATA&&(data?.length!==1||data[0]!==1||ix.accountIndices.length!==6))throw new Error('只允许幂等初始化关联账户');
+    if(program===ATA&&setupOnly){
+      const keys=Array.from(ix.accountIndices,i=>m.staticAccounts[i]);
+      if(keys[0]!==m.staticAccounts[0]||keys[2]!==m.staticAccounts[0]||keys[4]!==SYSTEM||keys[5]!==TOKEN)throw new Error('账户准备只允许当前钱包的标准关联账户');
+    }
     if(program===COMPUTE&&(data?.length!==5||data[0]!==2||new DataView(data.buffer,data.byteOffset,data.byteLength).getUint32(1,true)>1400000))throw new Error('计算预算指令无效');
   }
   if(signed)validateSignedTransaction(tx,tx,m.staticAccounts[0]);

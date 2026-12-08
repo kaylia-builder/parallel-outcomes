@@ -1,0 +1,13 @@
+{
+  "environment": "public-devnet-account-setup",
+  "group": "4s2XecwCSGWePmQR4QesHKMncXZccBo5ZqWx5t1n7N76",
+  "slot": 530780136,
+  "side": "setup",
+  "legs": 0,
+  "accountCount": 4,
+  "bytes": 566,
+  "CU": 73318,
+  "rentLamports": "3017900",
+  "feeLamports": "5000",
+  "broadcast": false
+}

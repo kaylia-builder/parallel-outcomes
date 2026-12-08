@@ -1,0 +1,13 @@
+{
+  "environment": "isolated-devnet-fork-after-account-setup",
+  "group": "4s2XecwCSGWePmQR4QesHKMncXZccBo5ZqWx5t1n7N76",
+  "slot": 530779760,
+  "side": "buy",
+  "legs": 2,
+  "accountCount": 0,
+  "bytes": 830,
+  "CU": 1366409,
+  "rentLamports": "0",
+  "feeLamports": "5000",
+  "broadcast": false
+}
